@@ -55,6 +55,12 @@ Conforme au cahier des charges « Scope — Application Android native ».
   Déplacé hors de la page de saisie car le clavier logiciel masquait les
   boutons en bas de l'écran de saisie.
 
+## v1.3 (13/12/2026)
+
+- Import CSV : le sélecteur SAF filtre désormais en `*/*` — sur Android 16
+  (Core-X7), un filtre MIME `text/csv` grisait les fichiers .csv dans le
+  sélecteur. Le parseur valide le contenu à l'import.
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).

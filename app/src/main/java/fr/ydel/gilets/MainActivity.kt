@@ -332,7 +332,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BoutonGeant("IMPORTER\nFEUILLE CSV", { importCsv.launch(arrayOf("text/csv", "text/comma-separated-values", "application/vnd.ms-excel")) }, modifier = Modifier.weight(1f))
+                    BoutonGeant("IMPORTER\nFEUILLE CSV", { // Filtre « */* » : sur Android 16, un filtre MIME text/csv grise les fichiers
+                    // .csv dans le sélecteur SAF (13/12/2026) — le parseur valide le contenu.
+                    importCsv.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
                     BoutonGeant("EXPORTER\nRÉSULTATS CSV", { exportCsv.launch("campagne-gilets-resultats.csv") }, modifier = Modifier.weight(1f))
                 }
                 BoutonGeant(
