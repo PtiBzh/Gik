@@ -9,7 +9,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Persistance locale, équivalent du localStorage de la web app.
- * - Feuille de campagne active : CSV importé (ou l'asset 2026 par défaut).
+ * - Feuille de campagne active : CSV importé (plus d'asset embarqué,
+ *   décision 12/12/2026 : la feuille vient de l'export Stagadon).
  * - Résultats : JSON dans filesDir.
  */
 class Store(context: Context) {
@@ -17,10 +18,9 @@ class Store(context: Context) {
     private val fichierFeuille = File(dir, "feuille-campagne.csv")
     private val fichierResultats = File(dir, "resultats.json")
 
-    /** Feuille active : CSV importé s'il existe, sinon l'asset embarqué. */
-    fun chargerFeuilleDefaut(context: Context): String =
-        if (fichierFeuille.exists()) fichierFeuille.readText()
-        else context.assets.open("campagne-2026.csv").bufferedReader().use { it.readText() }
+    /** Feuille active : le CSV importé, chaîne vide si aucune. */
+    fun chargerFeuille(): String =
+        if (fichierFeuille.exists()) fichierFeuille.readText() else ""
 
     fun enregistrerFeuilleImportee(csv: String) { fichierFeuille.writeText(csv) }
 
@@ -70,6 +70,16 @@ class Store(context: Context) {
     fun maintenant(): String =
         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
 
+    /** Cellule « Test » d'un résultat : « - » pour un HS sans lecture. */
+    private fun testCell(r: Resultat): String = when {
+        r.hsVisuel -> "-"
+        r.mode == Protocole.MODE_ANCIEN -> r.lecture?.let { (it * 10).toInt().toString() } ?: "-"
+        else -> r.lecture?.let { String.format("%.1f", it) } ?: "-"
+    }
+
+    private fun q(v: String) =
+        if (v.contains(';') || v.contains('"') || v.contains('\n')) "\"${v.replace("\"", "\"\"")}\"" else v
+
     /**
      * Export CSV au format exact des campagnes + colonne Horodatage.
      * Test = « - » pour un HS sans lecture (non conforme d'office).
@@ -78,19 +88,39 @@ class Store(context: Context) {
         val sb = StringBuilder()
         sb.append(Csv.ENTETE.joinToString(";")).append(";Horodatage\n")
         resultats.forEach { r ->
-            val test = when {
-                r.hsVisuel -> "-"
-                r.mode == Protocole.MODE_ANCIEN -> r.lecture?.let { (it * 10).toInt().toString() } ?: "-"
-                else -> r.lecture?.let { String.format("%.1f", it) } ?: "-"
-            }
-            fun q(v: String) = if (v.contains(';')) "\"$v\"" else v
             sb.append(listOf(
-                q(r.modele), r.idCanonique, r.idClub, test,
+                q(r.modele), r.idCanonique, r.idClub, testCell(r),
                 r.lestHg.toString(),
                 "", // Flotta (N) nominale : reprise à la transcription
                 r.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
                 r.deltaN?.let { String.format("%.1f", it) } ?: "",
                 r.verdict, r.horodatage,
+            ).joinToString(";")).append('\n')
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Export de la FEUILLE COMPLÈTE (décision 12/12/2026) : la feuille
+     * importée, résultats injectés ligne par ligne (Test, Flotta évaluée,
+     * Δ, Constat, Horodatage) ; les gilets non testés gardent leurs
+     * colonnes vides. L'ordre de la feuille importée est conservé.
+     */
+    fun exportFeuilleComplete(gilets: List<Gilet>, resultats: List<Resultat>): String {
+        val parId = resultats.associateBy { it.idCanonique }
+        val sb = StringBuilder()
+        sb.append(Csv.ENTETE.joinToString(";")).append(";Horodatage\n")
+        gilets.forEach { g ->
+            val r = parId[g.idCanonique]
+            sb.append(listOf(
+                q(g.modele), q(g.idCanonique), q(g.idClub),
+                r?.let { testCell(it) } ?: "",
+                g.lestHg.toString(),
+                if (g.flottaNominaleN > 0) g.flottaNominaleN.toString() else "",
+                r?.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
+                r?.deltaN?.let { String.format("%.1f", it) } ?: "",
+                r?.verdict ?: "",
+                r?.horodatage ?: "",
             ).joinToString(";")).append('\n')
         }
         return sb.toString()

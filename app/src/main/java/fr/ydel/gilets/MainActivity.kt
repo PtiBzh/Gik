@@ -70,12 +70,20 @@ class MainActivity : ComponentActivity() {
         var lecture by remember { mutableStateOf("") }
         var verdictAffiche by remember { mutableStateOf<Resultat?>(null) }
         var message by remember { mutableStateOf<String?>(null) }
+        var groupeOuvert by remember { mutableStateOf<String?>(null) } // liste des restants dépliée
         var crashText by remember {
             mutableStateOf(runCatching { File(filesDir, "crash-log.txt").readText() }.getOrDefault(""))
         }
 
-        // Chargement initial : feuille importée sinon asset 2026 embarqué.
-        LaunchedEffect(Unit) { gilets = Csv.parse(store.chargerFeuilleDefaut(context)) }
+        // Chargement initial : la feuille importée (plus d'asset embarqué,
+        // décision 12/12/2026 — la feuille vient de l'export Stagadon).
+        LaunchedEffect(Unit) {
+            gilets = Csv.parse(store.chargerFeuille())
+            if (gilets.isEmpty()) {
+                message = "Aucune feuille chargée — IMPORTER une feuille CSV " +
+                    "(export Stagadon : /export/campagne-gilets.csv)."
+            }
+        }
 
         fun valide(g: Gilet?): Boolean {
             if (g == null) { message = "Aucun gilet sélectionné — scanne ou saisis un n°."; return false }
@@ -147,6 +155,18 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { message = "Export échoué : ${it.message}" }
             }
         }
+        val exportFeuille = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/csv")
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)!!.use { os ->
+                        os.write(store.exportFeuilleComplete(gilets, resultats).toByteArray(Charsets.UTF_8))
+                    }
+                    message = "Feuille complète écrite (${gilets.size} lignes, ${resultats.size} testés)."
+                }.onFailure { message = "Export échoué : ${it.message}" }
+            }
+        }
 
         // ---- UI ----
         MaterialTheme(colorScheme = darkColorScheme()) {
@@ -158,6 +178,61 @@ class MainActivity : ComponentActivity() {
             ) {
                 Text("Test gilets CNPA", color = TEXTE, fontSize = 26.sp, fontWeight = FontWeight.Black)
                 BarreProgres(testes = resultats.size, total = gilets.size)
+
+                // Gilets RESTANTS (non testés), groupés par modèle, triés par modèle.
+                // Tap sur un gilet = sélection (décision 12/12/2026).
+                if (gilets.isNotEmpty()) {
+                    val restants = gilets.filter { g -> resultats.none { it.idCanonique == g.idCanonique } }
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "RESTANTS (${restants.size}) — tap = sélectionner",
+                            color = TEXTE_ATTENU, fontSize = 14.sp,
+                        )
+                        restants.groupBy { it.modele }.toSortedMap().forEach { (modele, liste) ->
+                            Button(
+                                onClick = { groupeOuvert = if (groupeOuvert == modele) null else modele },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CARTE,
+                                    contentColor = if (groupeOuvert == modele) ACCENT else TEXTE,
+                                ),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    "$modele (${liste.size})",
+                                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                )
+                            }
+                            if (groupeOuvert == modele) {
+                                liste.sortedBy { it.idClub }.forEach { g ->
+                                    Button(
+                                        onClick = {
+                                            selection = g
+                                            recherche = g.idCanonique
+                                            verdictAffiche = null
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = BG, contentColor = ACCENT,
+                                        ),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            (if (g.idClub.isNotEmpty()) g.idClub else g.idCanonique) +
+                                                "  ·  " + g.idCanonique,
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 SelecteurMode(mode) { mode = it; verdictAffiche = null }
 
@@ -242,6 +317,11 @@ class MainActivity : ComponentActivity() {
                     BoutonGeant("IMPORTER\nFEUILLE CSV", { importCsv.launch(arrayOf("text/csv", "text/comma-separated-values", "application/vnd.ms-excel")) }, modifier = Modifier.weight(1f))
                     BoutonGeant("EXPORTER\nRÉSULTATS CSV", { exportCsv.launch("campagne-gilets-resultats.csv") }, modifier = Modifier.weight(1f))
                 }
+                BoutonGeant(
+                    "EXPORTER LA FEUILLE COMPLÈTE\n(${resultats.size}/${gilets.size} testés)",
+                    { exportFeuille.launch("campagne-gilets-complete.csv") },
+                    actif = gilets.isNotEmpty(),
+                )
                 BoutonGeant(
                     "RÉINITIALISER LES RÉSULTATS",
                     {

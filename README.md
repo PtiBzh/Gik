@@ -25,19 +25,26 @@ Conforme au cahier des charges « Scope — Application Android native ».
 
 ## Feuille de campagne
 
-- L'asset `campagne-2026.csv` (231 gilets, feuille pré-remplie 2026) est
-  embarqué par défaut.
-- **L'APK n'est jamais recompilé** : pour la campagne suivante, régénérer la
-  feuille CSV puis l'importer dans l'app (bouton IMPORTER — sélecteur de
-  fichiers SAF). Format : séparateur `;`, UTF-8 avec BOM, colonnes
-  `Modèle;ID canonique;ID club;Test;Lest (×100g);Flotta (N);…`.
+- **Plus de CSV embarqué** (décision 12/12/2026) : la feuille vient de
+  **Stagadon** — bouton « Feuille de campagne gilets » sur la page flotte
+  catégorie gilets (`/export/campagne-gilets.csv`), générée depuis la base
+  (gilets actifs, Lest pré-rempli à 110, colonnes de test vides).
+- Importer cette feuille dans l'app (bouton IMPORTER — sélecteur de
+  fichiers SAF). **L'APK n'est jamais recompilé** pour une nouvelle campagne.
+  Format : séparateur `;`, UTF-8 avec BOM, colonnes
+  `Modèle;ID canonique;ID club;Test (Visu ou ×100g);Lest (×100g);Flotta (N);Flotta évaluée N;Δ (N);Constat`.
+- La liste **RESTANTS** (gilets non testés, groupés par modèle) permet de
+  sélectionner un gilet sans scanner.
 
 ## Résultats et export
 
 - Stockage local (équivalent localStorage) : `filesDir/resultats.json`.
 - Un gilet re-testé remplace sa ligne précédente.
-- EXPORTER écrit le **format exact des campagnes + colonne Horodatage**
-  via « Créer un document » (SAF) — à ouvrir dans le CSV de campagne.
+- **EXPORTER RÉSULTATS CSV** : le format exact des campagnes + colonne
+  Horodatage, uniquement les gilets testés.
+- **EXPORTER LA FEUILLE COMPLÈTE** (v1.1) : la feuille importée avec les
+  résultats injectés ligne par ligne ; les gilets non testés gardent leurs
+  colonnes vides. C'est le fichier à réinjecter dans le suivi de campagne.
 
 ## Build
 
