@@ -11,8 +11,9 @@ Conforme au cahier des charges « Scope — Application Android native ».
 - Scan code-barres : **zxing-android-embedded** (gilets Silh — le code scanné
   est recherché en correspondance exacte OU comme contenu de la valeur lue ;
   l'ID club, ex. 55-25, matche aussi).
-- Téléphone de test : **Crosscall Core-Z5** (Android 12, écran 500 nits,
-  tactile mouillé/ganté) → UI très contrastée, gros boutons, jamais
+- Téléphone de test : **Crosscall Core-X7** (depuis le 12/12/2026, remplace le
+  Core-Z5 : Android 16, écran 800 nits, tactile mouillé/ganté, 4 boutons
+  physiques) → UI très contrastée, gros boutons, jamais
   d'information portée par la couleur seule (symboles ✓/✗ + mots OK/HS).
 - **Keystore à générer et conserver dès le PREMIER build signé.**
 
@@ -45,6 +46,14 @@ Conforme au cahier des charges « Scope — Application Android native ».
 - **EXPORTER LA FEUILLE COMPLÈTE** (v1.1) : la feuille importée avec les
   résultats injectés ligne par ligne ; les gilets non testés gardent leurs
   colonnes vides. C'est le fichier à réinjecter dans le suivi de campagne.
+
+## Navigation (v1.2, 13/12/2026)
+
+- Deux pages, onglets en haut : **SAISIE** (test au bac) et **☰ MENU**.
+- Sur ☰ MENU : IMPORTER FEUILLE CSV, EXPORTER RÉSULTATS CSV, EXPORTER LA
+  FEUILLE COMPLÈTE, RÉINITIALISER LES RÉSULTATS, rapport de crash.
+  Déplacé hors de la page de saisie car le clavier logiciel masquait les
+  boutons en bas de l'écran de saisie.
 
 ## Build
 

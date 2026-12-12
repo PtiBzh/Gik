@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         var verdictAffiche by remember { mutableStateOf<Resultat?>(null) }
         var message by remember { mutableStateOf<String?>(null) }
         var groupeOuvert by remember { mutableStateOf<String?>(null) } // liste des restants dépliée
+        var page by remember { mutableStateOf("saisie") } // "saisie" ou "menu" (13/12 : actions hors du clavier)
         var crashText by remember {
             mutableStateOf(runCatching { File(filesDir, "crash-log.txt").readText() }.getOrDefault(""))
         }
@@ -177,6 +178,20 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Test gilets CNPA", color = TEXTE, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("saisie" to "SAISIE", "menu" to "☰ MENU").forEach { (p, label) ->
+                        Button(
+                            onClick = { page = p },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (page == p) ACCENT else CARTE,
+                                contentColor = if (page == p) BG else TEXTE,
+                            ),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                        ) { Text(label, fontWeight = FontWeight.Black, fontSize = 16.sp) }
+                    }
+                }
+                if (page == "saisie") {
                 BarreProgres(testes = resultats.size, total = gilets.size)
 
                 // Gilets RESTANTS (non testés), groupés par modèle, triés par modèle.
@@ -297,10 +312,13 @@ class MainActivity : ComponentActivity() {
                     { hsSansLecture(selection) },
                     fond = HS_FOND, texteCouleur = HS_TEXTE,
                 )
-
-                message?.let {
-                    Text(it, color = ACCENT, fontSize = 15.sp)
-                }
+                } else {
+                    // Page MENU (13/12/2026) : import/export et réglages hors de la
+                    // page de saisie, toujours accessibles même clavier ouvert.
+                    Text(
+                        "Feuille : ${gilets.size} gilets · Résultats : ${resultats.size} testés",
+                        color = TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    )
 
                 if (crashText.isNotEmpty()) {
                     Text(
@@ -332,6 +350,11 @@ class MainActivity : ComponentActivity() {
                     },
                     texteCouleur = TEXTE_ATTENU,
                 )
+                }
+
+                message?.let {
+                    Text(it, color = ACCENT, fontSize = 15.sp)
+                }
             }
         }
     }
