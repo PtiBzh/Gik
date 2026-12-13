@@ -17,6 +17,7 @@ class Store(context: Context) {
     private val dir: File = context.filesDir
     private val fichierFeuille = File(dir, "feuille-campagne.csv")
     private val fichierResultats = File(dir, "resultats.json")
+    private val fichierNouveaux = File(dir, "nouveaux.json")
 
     /** Feuille active : le CSV importé, chaîne vide si aucune. */
     fun chargerFeuille(): String =
@@ -39,6 +40,7 @@ class Store(context: Context) {
                 lestHg = o.optInt("lestHg", 110),
                 lecture = if (o.isNull("lecture")) null else o.getDouble("lecture"),
                 hsVisuel = o.optBoolean("hsVisuel"),
+                detailHs = o.optString("detailHs"),
                 flottaEvalueeN = if (o.isNull("flottaEvalueeN")) null else o.getDouble("flottaEvalueeN"),
                 deltaN = if (o.isNull("deltaN")) null else o.getDouble("deltaN"),
                 verdict = o.getString("verdict"),
@@ -58,6 +60,7 @@ class Store(context: Context) {
                 put("lestHg", r.lestHg)
                 put("lecture", r.lecture ?: JSONObject.NULL)
                 put("hsVisuel", r.hsVisuel)
+                put("detailHs", r.detailHs)
                 put("flottaEvalueeN", r.flottaEvalueeN ?: JSONObject.NULL)
                 put("deltaN", r.deltaN ?: JSONObject.NULL)
                 put("verdict", r.verdict)
@@ -70,7 +73,57 @@ class Store(context: Context) {
     fun maintenant(): String =
         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
 
-    /** Cellule « Test » d'un résultat : « - » pour un HS sans lecture. */
+    // ---- Nouveaux gilets (page ➕ NOUVEAU, décision 13/12/2026) ----
+
+    fun lireNouveaux(): MutableList<NouveauGilet> {
+        if (!fichierNouveaux.exists()) return mutableListOf()
+        val arr = JSONArray(fichierNouveaux.readText())
+        return List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            NouveauGilet(
+                modele = o.getString("modele"),
+                idCanonique = o.optString("idCanonique"),
+                idClub = o.optString("idClub"),
+                horodatage = o.getString("horodatage"),
+            )
+        }.toMutableList()
+    }
+
+    fun enregistrerNouveaux(nouveaux: List<NouveauGilet>) {
+        val arr = JSONArray()
+        nouveaux.forEach { n ->
+            arr.put(JSONObject().apply {
+                put("modele", n.modele)
+                put("idCanonique", n.idCanonique)
+                put("idClub", n.idClub)
+                put("horodatage", n.horodatage)
+            })
+        }
+        fichierNouveaux.writeText(arr.toString())
+    }
+
+    /**
+     * Colonne « Constat » d'un résultat : le verdict, ou « HS — {détail} »
+     * pour un HS visuel (déchirure / clip cassé / norme illisible).
+     */
+    private fun constat(r: Resultat): String =
+        if (r.hsVisuel && r.detailHs.isNotBlank()) "HS — ${r.detailHs}" else r.verdict
+
+    /**
+     * Export CSV des NOUVEAUX gilets (séparé des résultats de test,
+     * décision 13/12/2026) : importé côté Stagadon via /fleet/import/nouveaux.
+     * Un gilet sans n° de série est accepté avec son seul ID club.
+     */
+    fun exportNouveauxCsv(nouveaux: List<NouveauGilet>): String {
+        val sb = StringBuilder()
+        sb.append("Modèle;ID canonique;ID club;Horodatage\n")
+        nouveaux.forEach { n ->
+            sb.append(listOf(q(n.modele), n.idCanonique, n.idClub, n.horodatage).joinToString(";")).append('\n')
+        }
+        return sb.toString()
+    }
+
+    /** Cellule « Test » d'un résultat : « - » pour un HS visuel (pas de lecture). */
     private fun testCell(r: Resultat): String = when {
         r.hsVisuel -> "-"
         r.mode == Protocole.MODE_ANCIEN -> r.lecture?.let { (it * 10).toInt().toString() } ?: "-"
@@ -82,7 +135,7 @@ class Store(context: Context) {
 
     /**
      * Export CSV au format exact des campagnes + colonne Horodatage.
-     * Test = « - » pour un HS sans lecture (non conforme d'office).
+     * Test = « - » pour un HS visuel (non conforme d'office, constat = « HS — détail »).
      */
     fun exportCsv(resultats: List<Resultat>): String {
         val sb = StringBuilder()
@@ -94,7 +147,7 @@ class Store(context: Context) {
                 "", // Flotta (N) nominale : reprise à la transcription
                 r.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
                 r.deltaN?.let { String.format("%.1f", it) } ?: "",
-                r.verdict, r.horodatage,
+                constat(r), r.horodatage,
             ).joinToString(";")).append('\n')
         }
         return sb.toString()
@@ -119,7 +172,7 @@ class Store(context: Context) {
                 if (g.flottaNominaleN > 0) g.flottaNominaleN.toString() else "",
                 r?.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
                 r?.deltaN?.let { String.format("%.1f", it) } ?: "",
-                r?.verdict ?: "",
+                r?.let { constat(it) } ?: "",
                 r?.horodatage ?: "",
             ).joinToString(";")).append('\n')
         }

@@ -18,12 +18,21 @@ data class Resultat(
     val modele: String,
     val mode: String,            // "poulie" ou "ancien"
     val lestHg: Int,             // recopié de la feuille (colonne Lest)
-    val lecture: Double?,        // kg lus au peson (null si HS sans lecture)
-    val hsVisuel: Boolean,       // HS sans lecture (coule / flotte selon mode)
+    val lecture: Double?,        // kg lus au peson (null si HS visuel)
+    val hsVisuel: Boolean,       // HS VISUEL : déchirure / clip cassé / norme illisible (PAS un constat de coule/flotte)
+    val detailHs: String = "",    // détail du HS visuel, ex. « déchirure »
     val flottaEvalueeN: Double?, // calculée
     val deltaN: Double?,         // flotta évaluée − nominale
     val verdict: String,         // "OK" / "HS"
     val horodatage: String,      // ISO-8601 local
+)
+
+/** Un gilet neuf saisi dans l'app (page ➕ NOUVEAU), en attente d'import Stagadon. */
+data class NouveauGilet(
+    val modele: String,      // ex. « Chesil 2XL »
+    val idCanonique: String, // n° de série fabricant (peut être vide)
+    val idClub: String,      // ex. 64-26 (peut être vide — un des deux IDs suffit)
+    val horodatage: String,
 )
 
 object Protocole {
@@ -47,9 +56,12 @@ object Protocole {
     fun verdict(flottaEvalueeN: Double, flottaNominaleN: Int): String =
         if (flottaEvalueeN >= flottaNominaleN) "OK" else "HS"
 
-    /** Libellé du bouton HS sans lecture, selon le mode. */
-    fun libelleHs(mode: String): String =
-        if (mode == MODE_POULIE) "HS — coule" else "HS — flotte"
+    /**
+     * Libellé du bouton rouge : c'est un HS VISUEL (décision 13/12/2026) —
+     * déchirure, clip cassé, norme illisible. PAS un constat de coule/flotte,
+     * qui se lit au peson. Le détail est saisi à la confirmation.
+     */
+    const val LABEL_HS_VISUEL = "✗ HS VISUEL (déchirure / clip / norme)"
 }
 
 /** Parsing du CSV de campagne : séparateur « ; », UTF-8 avec BOM. */

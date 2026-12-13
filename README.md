@@ -21,8 +21,11 @@ Conforme au cahier des charges « Scope — Application Android native ».
 
 - **Banc poulie** (défaut) : la lecture peson (kg) EST la flottabilité → N = kg × 9,8.
 - **Ancien protocole** : flottabilité = (Lest − Test) × 9,8, Test = lecture en ×100 g.
-- Boutons **HS sans lecture** : « HS — coule » en mode poulie, « HS — flotte »
-  en ancien → « - » dans la colonne Test, non conforme d'office.
+- Bouton rouge **HS VISUEL** (décision 13/12/2026) : déchirure, clip cassé ou
+  norme illisible — **pas** un constat de coule/flotte (ça se lit au peson).
+  Un détail est obligatoire à la confirmation (chips + « autre détail ») :
+  il est écrit dans Constat sous la forme « HS — {détail} », avec « - » dans
+  Test, non conforme d'office.
 
 ## Feuille de campagne
 
@@ -47,13 +50,27 @@ Conforme au cahier des charges « Scope — Application Android native ».
   résultats injectés ligne par ligne ; les gilets non testés gardent leurs
   colonnes vides. C'est le fichier à réinjecter dans le suivi de campagne.
 
-## Navigation (v1.2, 13/12/2026)
+## Navigation (v1.2 → v1.4, 13/12/2026)
 
-- Deux pages, onglets en haut : **SAISIE** (test au bac) et **☰ MENU**.
+- Trois pages, onglets en haut : **SAISIE** (test au bac), **➕ NOUVEAU**
+  (gilets neufs) et **☰ MENU**.
 - Sur ☰ MENU : IMPORTER FEUILLE CSV, EXPORTER RÉSULTATS CSV, EXPORTER LA
-  FEUILLE COMPLÈTE, RÉINITIALISER LES RÉSULTATS, rapport de crash.
-  Déplacé hors de la page de saisie car le clavier logiciel masquait les
-  boutons en bas de l'écran de saisie.
+  FEUILLE COMPLÈTE, EXPORTER NOUVEAUX GILETS CSV, RÉINITIALISER LES
+  RÉSULTATS, rapport de crash. Hors de la page de saisie car le clavier
+  logiciel masquait les boutons en bas de l'écran de saisie.
+- `windowSoftInputMode="adjustResize"` (v1.4) : en saisie, le clavier fait
+  remonter la page au lieu de masquer la moitié de l'écran.
+
+## Page ➕ NOUVEAU et export « nouveaux gilets » (v1.4, 13/12/2026)
+
+- Saisie d'un **gilet neuf** hors campagne : modèle (chips des modèles de la
+  feuille + saisie libre), ID canonique (champ ou SCAN), ID club (facultatif).
+- **Un des deux IDs suffit** : un gilet sans n° de série est accepté avec son
+  seul ID club (comme Ultim/Spinlock).
+- Liste des gilets en attente, supprimable ligne par ligne.
+- **EXPORTER NOUVEAUX GILETS CSV** (menu) : `nouveaux-gilets.csv`, format
+  `Modèle;ID canonique;ID club;Horodatage`, importé côté Stagadon via le
+  bouton « Importer nouveaux gilets (CSV Gik) » (`/fleet/import/nouveaux`).
 
 ## v1.3 (13/12/2026)
 
@@ -61,13 +78,20 @@ Conforme au cahier des charges « Scope — Application Android native ».
   (Core-X7), un filtre MIME `text/csv` grisait les fichiers .csv dans le
   sélecteur. Le parseur valide le contenu à l'import.
 
+## v1.4 (13/12/2026)
+
+- Page **➕ NOUVEAU** + export `nouveaux-gilets.csv` séparé (voir ci-dessus).
+- Bouton rouge = **HS VISUEL** avec détail obligatoire (déchirure / clip
+  cassé / norme illisible / autre) — Constat = « HS — {détail} ».
+- `adjustResize` : le clavier ne masque plus la page de saisie.
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).
 2. Laisser Gradle synchroniser (JDK 17 requis).
 3. `Build > Generate Signed Bundle/APK` → **créer le keystore maintenant**
    et l'archiver (perte = fin des mises à jour pour les installations
-   existantes). Sideload APK sur le Core-Z5.
+   existantes). Sideload APK sur le Core-X7.
 
 ### Installer un APK debug produit par la CI
 

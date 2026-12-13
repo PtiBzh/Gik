@@ -71,7 +71,17 @@ class MainActivity : ComponentActivity() {
         var verdictAffiche by remember { mutableStateOf<Resultat?>(null) }
         var message by remember { mutableStateOf<String?>(null) }
         var groupeOuvert by remember { mutableStateOf<String?>(null) } // liste des restants dépliée
-        var page by remember { mutableStateOf("saisie") } // "saisie" ou "menu" (13/12 : actions hors du clavier)
+        var page by remember { mutableStateOf("saisie") } // "saisie" / "nouveau" / "menu" (13/12 : actions hors du clavier)
+        var nouveaux by remember { mutableStateOf(store.lireNouveaux()) }
+        // Champs de la page ➕ NOUVEAU
+        var nouveauModele by remember { mutableStateOf("") }
+        var nouveauId by remember { mutableStateOf("") }
+        var nouveauClub by remember { mutableStateOf("") }
+        var scanCible by remember { mutableStateOf("recherche") } // "recherche" (saisie) ou "nouveau"
+        // Panneau HS visuel (13/12/2026 : déchirure / clip cassé / norme illisible, avec détail)
+        var panneauHs by remember { mutableStateOf(false) }
+        var hsDetail by remember { mutableStateOf("") }
+        var hsAutre by remember { mutableStateOf("") }
         var crashText by remember {
             mutableStateOf(runCatching { File(filesDir, "crash-log.txt").readText() }.getOrDefault(""))
         }
@@ -80,6 +90,7 @@ class MainActivity : ComponentActivity() {
         // décision 12/12/2026 — la feuille vient de l'export Stagadon).
         LaunchedEffect(Unit) {
             gilets = Csv.parse(store.chargerFeuille())
+            nouveaux = store.lireNouveaux()
             if (gilets.isEmpty()) {
                 message = "Aucune feuille chargée — IMPORTER une feuille CSV " +
                     "(export Stagadon : /export/campagne-gilets.csv)."
@@ -105,11 +116,14 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        fun hsSansLecture(g: Gilet?) {
+        // HS VISUEL (décision 13/12/2026) : déchirure / clip cassé / norme illisible,
+        // avec détail saisi — PAS un constat de coule/flotte (ça se lit au peson).
+        fun hsVisuel(g: Gilet?, detail: String) {
             if (g == null) { message = "Aucun gilet sélectionné."; return }
             val r = Resultat(
                 idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
                 mode = mode, lestHg = g.lestHg, lecture = null, hsVisuel = true,
+                detailHs = detail,
                 flottaEvalueeN = null, deltaN = null,
                 verdict = "HS", horodatage = store.maintenant(),
             )
@@ -117,16 +131,21 @@ class MainActivity : ComponentActivity() {
             store.enregistrerResultats(resultats)
             verdictAffiche = r
             lecture = ""
+            panneauHs = false
         }
 
         // ---- Launchers ----
         val scan = rememberLauncherForActivityResult(ScanContract()) { resultat ->
             resultat.contents?.let { code ->
-                recherche = code
-                val g = Csv.cherche(gilets, code)
-                if (g == null) message = "Code non reconnu dans la feuille : $code"
-                selection = g
-                verdictAffiche = null
+                if (scanCible == "nouveau") {
+                    nouveauId = code // scan sur la page ➕ NOUVEAU : remplit l'ID canonique
+                } else {
+                    recherche = code
+                    val g = Csv.cherche(gilets, code)
+                    if (g == null) message = "Code non reconnu dans la feuille : $code"
+                    selection = g
+                    verdictAffiche = null
+                }
             }
         }
         val importCsv = rememberLauncherForActivityResult(
@@ -168,6 +187,18 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { message = "Export échoué : ${it.message}" }
             }
         }
+        val exportNouveaux = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/csv")
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)!!.use { os ->
+                        os.write(store.exportNouveauxCsv(nouveaux).toByteArray(Charsets.UTF_8))
+                    }
+                    message = "Export nouveaux gilets écrit (${nouveaux.size} lignes)."
+                }.onFailure { message = "Export échoué : ${it.message}" }
+            }
+        }
 
         // ---- UI ----
         MaterialTheme(colorScheme = darkColorScheme()) {
@@ -179,7 +210,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 Text("Test gilets CNPA", color = TEXTE, fontSize = 26.sp, fontWeight = FontWeight.Black)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("saisie" to "SAISIE", "menu" to "☰ MENU").forEach { (p, label) ->
+                    listOf("saisie" to "SAISIE", "nouveau" to "➕ NOUVEAU", "menu" to "☰ MENU").forEach { (p, label) ->
                         Button(
                             onClick = { page = p },
                             colors = ButtonDefaults.buttonColors(
@@ -274,6 +305,7 @@ class MainActivity : ComponentActivity() {
                     )
                     Button(
                         onClick = {
+                            scanCible = "recherche"
                             scan.launch(
                                 ScanOptions().apply {
                                     setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
@@ -297,7 +329,7 @@ class MainActivity : ComponentActivity() {
                 verdictAffiche?.let { r ->
                     val nominale = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaNominaleN
                     val details = if (r.hsVisuel)
-                        "HS sans lecture — ${if (r.mode == Protocole.MODE_POULIE) "coule" else "flotte"} (visuel). Non conforme d'office."
+                        "HS visuel${if (r.detailHs.isNotBlank()) " — ${r.detailHs}" else ""} — non conforme d'office (déchirure / clip cassé / norme illisible)."
                     else {
                         val f = r.flottaEvalueeN ?: 0.0
                         val d = r.deltaN ?: 0.0
@@ -307,11 +339,187 @@ class MainActivity : ComponentActivity() {
                 }
 
                 BoutonGeant("VALIDER LE TEST", { valide(selection) })
-                BoutonGeant(
-                    Protocole.libelleHs(mode),
-                    { hsSansLecture(selection) },
-                    fond = HS_FOND, texteCouleur = HS_TEXTE,
-                )
+                if (!panneauHs) {
+                    BoutonGeant(
+                        Protocole.LABEL_HS_VISUEL,
+                        {
+                            if (selection == null) message = "Aucun gilet sélectionné."
+                            else { panneauHs = true; hsDetail = ""; hsAutre = "" }
+                        },
+                        fond = HS_FOND, texteCouleur = HS_TEXTE,
+                    )
+                } else {
+                    // Panneau HS visuel (13/12/2026) : détail obligatoire.
+                    Text("Détail du HS visuel :", color = HS_TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Déchirure", "Clip cassé", "Norme illisible").forEach { d ->
+                            Button(
+                                onClick = { hsDetail = d; hsAutre = "" },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (hsDetail == d) HS_FOND else CARTE,
+                                    contentColor = if (hsDetail == d) HS_TEXTE else TEXTE,
+                                ),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            ) { Text(d, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = hsAutre,
+                        onValueChange = { hsAutre = it; if (it.isNotBlank()) hsDetail = "" },
+                        label = { Text("Autre détail…", color = TEXTE_ATTENU) },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 18.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = HS_TEXTE, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = HS_TEXTE,
+                        ),
+                    )
+                    BoutonGeant(
+                        "✗ CONFIRMER HS VISUEL",
+                        {
+                            val detail = hsDetail.ifBlank { hsAutre.trim() }
+                            if (detail.isBlank()) {
+                                message = "Choisis ou saisis un détail pour le HS visuel."
+                                return@BoutonGeant
+                            }
+                            hsVisuel(selection, detail)
+                        },
+                        fond = HS_FOND, texteCouleur = HS_TEXTE,
+                    )
+                    BoutonGeant("ANNULER", { panneauHs = false }, texteCouleur = TEXTE_ATTENU)
+                }
+                } else if (page == "nouveau") {
+                    // Page ➕ NOUVEAU (13/12/2026) : saisir un gilet neuf, hors
+                    // campagne. Exporté à part (nouveaux-gilets.csv) puis importé
+                    // côté Stagadon via /fleet/import/nouveaux.
+                    Text(
+                        "Nouveaux gilets : ${nouveaux.size} en attente d'export",
+                        color = TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    )
+                    Text("Modèle du gilet", color = TEXTE_ATTENU, fontSize = 14.sp)
+                    if (gilets.isNotEmpty()) {
+                        // Chips des modèles déjà présents dans la feuille importée.
+                        val modeles = gilets.map { it.modele }.distinct().sorted()
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            modeles.chunked(3).forEach { ligne ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ligne.forEach { m ->
+                                        Button(
+                                            onClick = { nouveauModele = m },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (nouveauModele == m) ACCENT else CARTE,
+                                                contentColor = if (nouveauModele == m) BG else TEXTE,
+                                            ),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) { Text(m, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = nouveauModele,
+                        onValueChange = { nouveauModele = it },
+                        label = { Text("Modèle (saisie libre si absent de la liste)", color = TEXTE_ATTENU) },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 20.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ACCENT, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = ACCENT,
+                        ),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = nouveauId,
+                            onValueChange = { nouveauId = it },
+                            label = { Text("ID canonique (n° de série)", color = TEXTE_ATTENU) },
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 18.sp),
+                            modifier = Modifier.weight(1f),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ACCENT, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = ACCENT,
+                            ),
+                        )
+                        Button(
+                            onClick = {
+                                scanCible = "nouveau"
+                                scan.launch(
+                                    ScanOptions().apply {
+                                        setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
+                                        setPrompt("Visez le code-barres du gilet neuf")
+                                        setBeepEnabled(true)
+                                        setOrientationLocked(true)
+                                    }
+                                )
+                            },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ACCENT, contentColor = BG),
+                            contentPadding = PaddingValues(16.dp),
+                            modifier = Modifier.height(64.dp),
+                        ) { Text("SCAN", fontWeight = FontWeight.Black, fontSize = 16.sp) }
+                    }
+                    OutlinedTextField(
+                        value = nouveauClub,
+                        onValueChange = { nouveauClub = it },
+                        label = { Text("ID club (ex. 64-26) — facultatif si n° de série saisi", color = TEXTE_ATTENU) },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 18.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ACCENT, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = ACCENT,
+                        ),
+                    )
+                    BoutonGeant(
+                        "➕ AJOUTER CE GILET",
+                        {
+                            val m = nouveauModele.trim()
+                            val sn = nouveauId.trim()
+                            val club = nouveauClub.trim()
+                            if (m.isEmpty()) { message = "Modèle obligatoire."; return@BoutonGeant }
+                            // Un des deux IDs suffit (décision 13/12/2026 : ID club seul accepté).
+                            if (sn.isEmpty() && club.isEmpty()) {
+                                message = "Il faut un n° de série OU un ID club (un des deux suffit)."
+                                return@BoutonGeant
+                            }
+                            nouveaux = (nouveaux + NouveauGilet(m, sn, club, store.maintenant())).toMutableList()
+                            store.enregistrerNouveaux(nouveaux)
+                            nouveauModele = ""; nouveauId = ""; nouveauClub = ""
+                            message = "Gilet ajouté (${nouveaux.size} en attente d'export)."
+                        },
+                    )
+                    if (nouveaux.isNotEmpty()) {
+                        Text("En attente d'export :", color = TEXTE_ATTENU, fontSize = 14.sp)
+                        nouveaux.forEachIndexed { i, n ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(CARTE, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${n.modele} · SN ${if (n.idCanonique.isNotEmpty()) n.idCanonique else "—"} · club ${if (n.idClub.isNotEmpty()) n.idClub else "—"}",
+                                    color = TEXTE, fontSize = 15.sp, modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = {
+                                        nouveaux = nouveaux.toMutableList().also { it.removeAt(i) }
+                                        store.enregistrerNouveaux(nouveaux)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = HS_FOND, contentColor = HS_TEXTE),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) { Text("✗", fontWeight = FontWeight.Black) }
+                            }
+                        }
+                    }
                 } else {
                     // Page MENU (13/12/2026) : import/export et réglages hors de la
                     // page de saisie, toujours accessibles même clavier ouvert.
@@ -341,6 +549,11 @@ class MainActivity : ComponentActivity() {
                     "EXPORTER LA FEUILLE COMPLÈTE\n(${resultats.size}/${gilets.size} testés)",
                     { exportFeuille.launch("campagne-gilets-complete.csv") },
                     actif = gilets.isNotEmpty(),
+                )
+                BoutonGeant(
+                    "EXPORTER NOUVEAUX GILETS CSV\n(${nouveaux.size} en attente)",
+                    { exportNouveaux.launch("nouveaux-gilets.csv") },
+                    actif = nouveaux.isNotEmpty(),
                 )
                 BoutonGeant(
                     "RÉINITIALISER LES RÉSULTATS",

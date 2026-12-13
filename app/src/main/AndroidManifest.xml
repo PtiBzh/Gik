@@ -12,10 +12,13 @@
         android:allowBackup="true"
         android:supportsRtl="true">
 
+        <!-- adjustResize (13/12/2026) : le clavier logiciel fait remonter la
+             page au lieu de masquer la moitié inférieure de l'écran. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
