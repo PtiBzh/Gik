@@ -85,6 +85,13 @@ Conforme au cahier des charges « Scope — Application Android native ».
   cassé / norme illisible / autre) — Constat = « HS — {détail} ».
 - `adjustResize` : le clavier ne masque plus la page de saisie.
 
+## v1.5 (13/12/2026)
+
+- Page ➕ NOUVEAU : taper un n° de série dans « ID canonique » **filtre les chips
+  de modèles** affichés au-dessus (seuls les modèles des gilets de la feuille
+  dont l'ID canonique contient la saisie restent proposés ; champ vide = tous
+  les modèles, comme avant).
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).

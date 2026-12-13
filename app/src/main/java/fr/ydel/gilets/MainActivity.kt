@@ -400,7 +400,19 @@ class MainActivity : ComponentActivity() {
                     Text("Modèle du gilet", color = TEXTE_ATTENU, fontSize = 14.sp)
                     if (gilets.isNotEmpty()) {
                         // Chips des modèles déjà présents dans la feuille importée.
-                        val modeles = gilets.map { it.modele }.distinct().sorted()
+                        // v1.5 : taper un n° de série filtre les chips — seuls les
+                        // modèles des gilets dont l'ID canonique contient la saisie
+                        // restent proposés (champ vide = tous les modèles).
+                        val sn = nouveauId.trim()
+                        val modeles = (if (sn.isEmpty()) gilets else gilets.filter {
+                            it.idCanonique.contains(sn, ignoreCase = true)
+                        }).map { it.modele }.distinct().sorted()
+                        if (modeles.isEmpty()) {
+                            Text(
+                                "Aucun modèle de la feuille ne correspond à ce n° de série.",
+                                color = TEXTE_ATTENU, fontSize = 13.sp,
+                            )
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             modeles.chunked(3).forEach { ligne ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
