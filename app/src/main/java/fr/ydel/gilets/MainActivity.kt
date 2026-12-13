@@ -405,7 +405,10 @@ class MainActivity : ComponentActivity() {
                         // restent proposés (champ vide = tous les modèles).
                         val sn = nouveauId.trim()
                         val modeles = (if (sn.isEmpty()) gilets else gilets.filter {
-                            it.idCanonique.contains(sn, ignoreCase = true)
+                            // matche si la saisie est dans le S/N (saisie partielle)
+                            // ou si le S/N est dans la saisie (valeur scannée plus longue)
+                            it.idCanonique.contains(sn, ignoreCase = true) ||
+                                sn.contains(it.idCanonique, ignoreCase = true)
                         }).map { it.modele }.distinct().sorted()
                         if (modeles.isEmpty()) {
                             Text(
