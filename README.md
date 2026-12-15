@@ -138,6 +138,11 @@ sur la machine de build, jetée après le run.
 
 Distribution Play Store / F-Droid : possible plus tard, pas pour l'hiver.
 
+## Historique des versions
+
+- **v1.6 (15/12/2026, commit `d5f368a`)** : focus continu au scan — `ScanActivity` custom (sous-classe `CaptureActivity`) qui force `CameraSettings.FOCUS_MODE_CONTINUOUS` + autoFocus, branchée via `setCaptureActivity` dans les 2 `ScanOptions` (saisie + ➕ nouveau). Constaté sur le Core-X7 : en mode scan la caméra restait floue (pas d'autofocus), l'appli appareil photo native focusse bien.
+- v1.5 : le filtre des chips matche aussi quand la valeur scannée contient le S/N (comme la recherche).
+
 ## Structure
 
 
