@@ -1,6 +1,8 @@
 package fr.ydel.gilets
 
-import android.hardware.Camera
+import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.widget.Toast
 import com.journeyapps.barcodescanner.CaptureActivity
 import com.journeyapps.barcodescanner.DecoratedBarcodeView
@@ -8,12 +10,10 @@ import com.journeyapps.barcodescanner.camera.CameraSettings
 
 /**
  * Scan avec focus force (15/12/2026, Core-X7).
- * - focusMode = CONTINUOUS (ce que fait l appli photo native) ;
- * - cameraId choisi automatiquement : la camera arriere qui supporte
- *   continuous-picture, sinon macro, sinon auto (sinon la 1re arriere).
- *   Motif : zxing ouvre par defaut la 1re camera back, souvent l UWA
- *   a focus fixe -> image floue au scan.
- * Le Toast affiche le choix pour diagnostic.
+ * v1.8 : la camera arriere est choisie via Camera2 (lecture des
+ * characteristics, SANS ouvrir) — en v1.7 ouvrir chaque camera en Camera1
+ * plantait l ouverture de la preview (ecran noir).
+ * focusMode = CONTINUOUS quand la camera le supporte.
  */
 class ScanActivity : CaptureActivity() {
     override fun initializeContent(): DecoratedBarcodeView {
@@ -23,22 +23,20 @@ class ScanActivity : CaptureActivity() {
         cs.focusMode = CameraSettings.FocusMode.CONTINUOUS
         var bestId = -1
         var bestScore = -1
-        for (id in 0 until Camera.getNumberOfCameras()) {
-            val info = Camera.CameraInfo()
-            Camera.getCameraInfo(id, info)
-            if (info.facing != Camera.CameraInfo.CAMERA_FACING_BACK) continue
-            val cam = Camera.open(id)
-            val modes = cam.parameters.supportedFocusModes
-            cam.release()
+        val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        for (id in cm.cameraIdList) {
+            val ch = cm.getCameraCharacteristics(id)
+            if (ch.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+            val af = ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: IntArray(0)
             val score = when {
-                modes != null && modes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE) -> 3
-                modes != null && modes.contains(Camera.Parameters.FOCUS_MODE_MACRO) -> 2
-                modes != null && modes.contains(Camera.Parameters.FOCUS_MODE_AUTO) -> 1
+                CameraCharacteristics.CONTROL_AF_MODE_CONTINUOUS_PICTURE in af -> 3
+                CameraCharacteristics.CONTROL_AF_MODE_MACRO in af -> 2
+                CameraCharacteristics.CONTROL_AF_MODE_AUTO in af -> 1
                 else -> 0
             }
-            if (score > bestScore) { bestScore = score; bestId = id }
+            if (score > bestScore) { bestScore = score; bestId = id.toInt() }
         }
-        if (bestId >= 0) cs.requestedCameraId = bestId
+        if (bestScore >= 1 && bestId >= 0) cs.requestedCameraId = bestId
         view.cameraSettings = cs
         Toast.makeText(this, "Gik scan: cameraId=$bestId score=$bestScore", Toast.LENGTH_LONG).show()
         return view
