@@ -17,7 +17,7 @@ class ScanActivity : CaptureActivity() {
     override fun initializeContent(): DecoratedBarcodeView {
         val view = super.initializeContent()
         val cs = CameraSettings()
-        cs.focusMode = CameraSettings.FOCUS_MODE_CONTINUOUS
+        cs.focusMode = CameraSettings.FocusMode.CONTINUOUS
         cs.isAutoFocusEnabled = true
         view.cameraSettings = cs
         return view
