@@ -41,7 +41,7 @@ class ScanActivity : CaptureActivity() {
             } catch (e: Exception) {
                 Log.w("GikScan", "autoFocus manuel: " + e.message)
             }
-            handler.postDelayed(this, 1500)
+            handler.postDelayed(this, 3000)
         }
     }
 
@@ -49,7 +49,7 @@ class ScanActivity : CaptureActivity() {
         val v = super.initializeContent()
         decorated = v
         val cs = CameraSettings()
-        cs.isAutoFocusEnabled = true
+        cs.isAutoFocusEnabled = false  // plus d AutoFocusManager lib : c est le handler qui pilote (evite le double autoFocus qui bloque preview/scan)
         cs.focusMode = CameraSettings.FocusMode.CONTINUOUS
         var bestId = -1
         var bestScore = -1
