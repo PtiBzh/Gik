@@ -28,7 +28,7 @@
 
         <!-- Activité de scan zxing (thème plein écran, gérée par la lib). -->
         <activity
-            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:name=".ScanActivity"
             android:screenOrientation="fullSensor"
             tools:replace="screenOrientation"
             xmlns:tools="http://schemas.android.com/tools" />

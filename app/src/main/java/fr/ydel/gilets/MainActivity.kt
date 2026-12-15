@@ -309,7 +309,8 @@ class MainActivity : ComponentActivity() {
                             scan.launch(
                                 ScanOptions().apply {
                                     setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
-                                    setPrompt("Visez le code-barres du gilet")
+                                    setCaptureActivity(ScanActivity::class.java)
+setPrompt("Visez le code-barres du gilet")
                                     setBeepEnabled(true)
                                     setOrientationLocked(true)
                                 }
@@ -468,7 +469,8 @@ class MainActivity : ComponentActivity() {
                                 scan.launch(
                                     ScanOptions().apply {
                                         setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
-                                        setPrompt("Visez le code-barres du gilet neuf")
+                                        setCaptureActivity(ScanActivity::class.java)
+setPrompt("Visez le code-barres du gilet neuf")
                                         setBeepEnabled(true)
                                         setOrientationLocked(true)
                                     }
