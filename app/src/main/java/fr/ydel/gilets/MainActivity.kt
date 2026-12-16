@@ -9,6 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -64,7 +68,7 @@ class MainActivity : ComponentActivity() {
         // ---- État ----
         var gilets by remember { mutableStateOf(listOf<Gilet>()) }
         var resultats by remember { mutableStateOf(store.lireResultats()) }
-        var mode by remember { mutableStateOf(Protocole.MODE_POULIE) } // poulie = défaut
+        var mode by remember { mutableStateOf(store.lireMode()) } // poulie = défaut, mémorisé (16/12/2026)
         var recherche by remember { mutableStateOf("") }
         var selection by remember { mutableStateOf<Gilet?>(null) }
         var lecture by remember { mutableStateOf("") }
@@ -80,6 +84,9 @@ class MainActivity : ComponentActivity() {
         var scanCible by remember { mutableStateOf("recherche") } // "recherche" (saisie) ou "nouveau"
         // Panneau HS visuel (13/12/2026 : déchirure / clip cassé / norme illisible, avec détail)
         var panneauHs by remember { mutableStateOf(false) }
+        var propositionAjout by remember { mutableStateOf<String?>(null) } // n° scanné inconnu (16/12/2026)
+        var listeOuverte by remember { mutableStateOf(false) } // RESTANTS repliée (16/12/2026)
+        val pesageFocus = remember { FocusRequester() }
         var hsDetail by remember { mutableStateOf("") }
         var hsAutre by remember { mutableStateOf("") }
         var crashText by remember {
@@ -142,8 +149,23 @@ class MainActivity : ComponentActivity() {
                 } else {
                     recherche = code
                     val g = Csv.cherche(gilets, code)
-                    if (g == null) message = "Code non reconnu dans la feuille : $code"
-                    selection = g
+                    if (g == null) {
+                        val dejaNouveau = nouveaux.any {
+                            it.idCanonique == code.trim() ||
+                                (it.idClub.isNotEmpty() && it.idClub == code.trim())
+                        }
+                        if (dejaNouveau) {
+                            message = "N° $code déjà saisi comme nouveau gilet (en attente d'export)."
+                            propositionAjout = null
+                        } else {
+                            message = "Code non reconnu dans la feuille : $code"
+                            propositionAjout = code
+                        }
+                        selection = null
+                    } else {
+                        propositionAjout = null
+                        selection = g
+                    }
                     verdictAffiche = null
                 }
             }
@@ -200,12 +222,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        LaunchedEffect(selection?.idCanonique) {
+            if (selection != null) pesageFocus.requestFocus()
+        }
+
         // ---- UI ----
         MaterialTheme(colorScheme = darkColorScheme()) {
             Column(
-                Modifier.background(BG).fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                Modifier.background(BG).fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Test gilets CNPA", color = TEXTE, fontSize = 26.sp, fontWeight = FontWeight.Black)
@@ -219,68 +243,22 @@ class MainActivity : ComponentActivity() {
                             ),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                        ) { Text(label, fontWeight = FontWeight.Black, fontSize = 16.sp) }
-                    }
-                }
-                if (page == "saisie") {
-                BarreProgres(testes = resultats.size, total = gilets.size)
-
-                // Gilets RESTANTS (non testés), groupés par modèle, triés par modèle.
-                // Tap sur un gilet = sélection (décision 12/12/2026).
-                if (gilets.isNotEmpty()) {
-                    val restants = gilets.filter { g -> resultats.none { it.idCanonique == g.idCanonique } }
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "RESTANTS (${restants.size}) — tap = sélectionner",
-                            color = TEXTE_ATTENU, fontSize = 14.sp,
-                        )
-                        restants.groupBy { it.modele }.toSortedMap().forEach { (modele, liste) ->
-                            Button(
-                                onClick = { groupeOuvert = if (groupeOuvert == modele) null else modele },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = CARTE,
-                                    contentColor = if (groupeOuvert == modele) ACCENT else TEXTE,
-                                ),
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    "$modele (${liste.size})",
-                                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                                )
-                            }
-                            if (groupeOuvert == modele) {
-                                liste.sortedBy { it.idClub }.forEach { g ->
-                                    Button(
-                                        onClick = {
-                                            selection = g
-                                            recherche = g.idCanonique
-                                            verdictAffiche = null
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = BG, contentColor = ACCENT,
-                                        ),
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            (if (g.idClub.isNotEmpty()) g.idClub else g.idCanonique) +
-                                                "  ·  " + g.idCanonique,
-                                            fontSize = 14.sp,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                                        )
-                                    }
-                                }
-                            }
+                        ) {
+                            Text(
+                                label, fontWeight = FontWeight.Black, fontSize = 14.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
+                if (page == "saisie") {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                BarreProgres(testes = resultats.size, total = gilets.size)
 
-                SelecteurMode(mode) { mode = it; verdictAffiche = null }
 
                 Row(
                     Modifier.fillMaxWidth(),
@@ -323,9 +301,23 @@ setPrompt("Visez le code-barres du gilet")
                     ) { Text("SCAN", fontWeight = FontWeight.Black, fontSize = 16.sp) }
                 }
 
+                propositionAjout?.let { code ->
+                    BoutonGeant(
+                        "➕ N° INCONNU — L'AJOUTER ($code)",
+                        {
+                            nouveauId = code
+                            propositionAjout = null
+                            page = "nouveau"
+                        },
+                        fond = ACCENT, texteCouleur = BG,
+                    )
+                }
+
+                SelecteurMode(mode) { mode = it; store.enregistrerMode(it); verdictAffiche = null }
+
                 selection?.let { g -> CarteGilet(g.modele, g.idCanonique, g.idClub, g.flottaNominaleN, g.lestHg) }
 
-                ChampLecture(lecture) { lecture = it }
+                ChampLecture(lecture, { lecture = it }, pesageFocus)
 
                 verdictAffiche?.let { r ->
                     val nominale = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaNominaleN
@@ -339,17 +331,30 @@ setPrompt("Visez le code-barres du gilet")
                     BandeauVerdict(r.verdict, details)
                 }
 
-                BoutonGeant("VALIDER LE TEST", { valide(selection) })
-                if (!panneauHs) {
-                    BoutonGeant(
-                        Protocole.LABEL_HS_VISUEL,
-                        {
-                            if (selection == null) message = "Aucun gilet sélectionné."
-                            else { panneauHs = true; hsDetail = ""; hsAutre = "" }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Switch(
+                        checked = panneauHs,
+                        onCheckedChange = { on ->
+                            if (on && selection == null) {
+                                message = "Aucun gilet sélectionné."
+                                return@Switch
+                            }
+                            panneauHs = on
+                            if (on) { hsDetail = ""; hsAutre = "" }
                         },
-                        fond = HS_FOND, texteCouleur = HS_TEXTE,
                     )
-                } else {
+                    Text(
+                        "✗ Défaut visuel (HS)",
+                        color = if (panneauHs) HS_TEXTE else TEXTE_ATTENU,
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (panneauHs) {
                     // Panneau HS visuel (13/12/2026) : détail obligatoire.
                     Text("Détail du HS visuel :", color = HS_TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -390,7 +395,73 @@ setPrompt("Visez le code-barres du gilet")
                     )
                     BoutonGeant("ANNULER", { panneauHs = false }, texteCouleur = TEXTE_ATTENU)
                 }
-                } else if (page == "nouveau") {
+
+                BoutonGeant("VALIDER LE TEST", { valide(selection) }, fond = OK_FOND, texteCouleur = OK_TEXTE)
+                }
+
+                val restants = gilets.filter { g -> resultats.none { it.idCanonique == g.idCanonique } }
+                if (!listeOuverte) {
+                    Button(
+                        onClick = { listeOuverte = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CARTE, contentColor = TEXTE),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text("RESTANTS (${restants.size}) — déplier", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = { listeOuverte = false; groupeOuvert = null },
+                            colors = ButtonDefaults.buttonColors(containerColor = CARTE, contentColor = ACCENT),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        ) { Text("RESTANTS (${restants.size}) — replier", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                            restants.groupBy { it.modele }.toSortedMap().forEach { (modele, liste) ->
+                                item {
+                                    Button(
+                                        onClick = { groupeOuvert = if (groupeOuvert == modele) null else modele },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CARTE, contentColor = if (groupeOuvert == modele) ACCENT else TEXTE),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text("$modele (${liste.size})", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                                    }
+                                }
+                                if (groupeOuvert == modele) {
+                                    items(liste.sortedBy { it.idClub }, key = { it.idCanonique }) { g ->
+                                        Button(
+                                            onClick = {
+                                                selection = g
+                                                recherche = g.idCanonique
+                                                verdictAffiche = null
+                                                groupeOuvert = null
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = BG, contentColor = ACCENT),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                (if (g.idClub.isNotEmpty()) g.idClub else g.idCanonique) + "  ·  " + g.idCanonique,
+                                                fontSize = 14.sp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+                } else {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                if (page == "nouveau") {
                     // Page ➕ NOUVEAU (13/12/2026) : saisir un gilet neuf, hors
                     // campagne. Exporté à part (nouveaux-gilets.csv) puis importé
                     // côté Stagadon via /fleet/import/nouveaux.
@@ -405,18 +476,11 @@ setPrompt("Visez le code-barres du gilet")
                         // modèles des gilets dont l'ID canonique contient la saisie
                         // restent proposés (champ vide = tous les modèles).
                         val sn = nouveauId.trim()
-                        val modeles = (if (sn.isEmpty()) gilets else gilets.filter {
-                            // matche si la saisie est dans le S/N (saisie partielle)
-                            // ou si le S/N est dans la saisie (valeur scannée plus longue)
+                        val filtres = if (sn.isEmpty()) emptyList() else gilets.filter {
                             it.idCanonique.contains(sn, ignoreCase = true) ||
                                 sn.contains(it.idCanonique, ignoreCase = true)
-                        }).map { it.modele }.distinct().sorted()
-                        if (modeles.isEmpty()) {
-                            Text(
-                                "Aucun modèle de la feuille ne correspond à ce n° de série.",
-                                color = TEXTE_ATTENU, fontSize = 13.sp,
-                            )
-                        }
+                        }.map { it.modele }.distinct().sorted()
+                        val modeles = if (filtres.isEmpty()) gilets.map { it.modele }.distinct().sorted() else filtres
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             modeles.chunked(3).forEach { ligne ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -508,7 +572,8 @@ setPrompt("Visez le code-barres du gilet neuf")
                             nouveaux = (nouveaux + NouveauGilet(m, sn, club, store.maintenant())).toMutableList()
                             store.enregistrerNouveaux(nouveaux)
                             nouveauModele = ""; nouveauId = ""; nouveauClub = ""
-                            message = "Gilet ajouté (${nouveaux.size} en attente d'export)."
+                            message = "Gilet ajouté (${nouveaux.size} en attente d'export) — retour à la saisie."
+                            page = "saisie"
                         },
                     )
                     if (nouveaux.isNotEmpty()) {
@@ -582,6 +647,8 @@ setPrompt("Visez le code-barres du gilet neuf")
                     },
                     texteCouleur = TEXTE_ATTENU,
                 )
+                }
+                }
                 }
 
                 message?.let {

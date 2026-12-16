@@ -73,6 +73,14 @@ class Store(context: Context) {
     fun maintenant(): String =
         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
 
+    // ---- Protocole de mesure mémorisé (16/12/2026) ----
+
+    private val prefs = context.getSharedPreferences("gik", Context.MODE_PRIVATE)
+
+    fun lireMode(): String = prefs.getString("mode", Protocole.MODE_POULIE) ?: Protocole.MODE_POULIE
+
+    fun enregistrerMode(mode: String) { prefs.edit().putString("mode", mode).apply() }
+
     // ---- Nouveaux gilets (page ➕ NOUVEAU, décision 13/12/2026) ----
 
     fun lireNouveaux(): MutableList<NouveauGilet> {

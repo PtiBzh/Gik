@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -99,7 +101,7 @@ fun CarteGilet(modele: String, idCanonique: String, idClub: String, nominaleN: I
 }
 
 @Composable
-fun ChampLecture(kg: String, onChange: (String) -> Unit) {
+fun ChampLecture(kg: String, onChange: (String) -> Unit, focusRequester: FocusRequester? = null) {
     OutlinedTextField(
         value = kg,
         onValueChange = { s -> onChange(s.filter { it.isDigit() || it == ',' || it == '.' }) },
@@ -109,7 +111,7 @@ fun ChampLecture(kg: String, onChange: (String) -> Unit) {
             color = TEXTE, fontSize = 32.sp, fontWeight = FontWeight.Bold,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().let { m -> if (focusRequester != null) m.focusRequester(focusRequester) else m },
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = ACCENT,
             unfocusedBorderColor = TEXTE_ATTENU,
@@ -122,9 +124,10 @@ fun ChampLecture(kg: String, onChange: (String) -> Unit) {
 fun SelecteurMode(mode: String, onChoix: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
-            "poulie" to "BANC POULIE (lecture = flottabilité)",
-            "ancien" to "ANCIEN ((Lest − Test) × 9,8)",
-        ).forEach { (m, libelle) ->
+            "poulie" to ("BANC POULIE" to "lecture = flottabilité"),
+            "ancien" to ("ANCIEN BANC" to "(Lest − Test) × 9,8)"),
+        ).forEach { (m, textes) ->
+            val (libelle, sousTitre) = textes
             val actif = mode == m
             Button(
                 onClick = { onChoix(m) },
@@ -136,7 +139,13 @@ fun SelecteurMode(mode: String, onChoix: (String) -> Unit) {
                 contentPadding = PaddingValues(12.dp),
                 modifier = Modifier.weight(1f).heightIn(min = 60.dp),
             ) {
-                Text(libelle, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(libelle, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+                    Text(
+                        sousTitre, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center,
+                        color = if (actif) BG.copy(alpha = 0.75f) else TEXTE_ATTENU,
+                    )
+                }
             }
         }
     }
