@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
             val verdict = Protocole.verdict(flotta, g.flottaNominaleN)
             val r = Resultat(
                 idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
-                mode = mode, lestHg = g.lestHg, lecture = kg, hsVisuel = false,
+                mode = mode, lestHg = g.lestHg, annee = g.annee, lecture = kg, hsVisuel = false,
                 flottaEvalueeN = flotta, deltaN = flotta - g.flottaNominaleN,
                 verdict = verdict, horodatage = store.maintenant(),
             )
@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             if (g == null) { message = "Aucun gilet sélectionné."; return }
             val r = Resultat(
                 idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
-                mode = mode, lestHg = g.lestHg, lecture = null, hsVisuel = true,
+                mode = mode, lestHg = g.lestHg, annee = g.annee, lecture = null, hsVisuel = true,
                 detailHs = detail,
                 flottaEvalueeN = null, deltaN = null,
                 verdict = "HS", horodatage = store.maintenant(),
@@ -319,7 +319,7 @@ setPrompt("Visez le code-barres du gilet")
 
                 SelecteurMode(mode) { mode = it; store.enregistrerMode(it); verdictAffiche = null }
 
-                selection?.let { g -> CarteGilet(g.modele, g.idCanonique, g.idClub, g.flottaNominaleN, g.lestHg) }
+                selection?.let { g -> CarteGilet(g.modele, g.idCanonique, g.idClub, g.flottaNominaleN, g.lestHg, g.annee) }
 
                 ChampLecture(lecture, { lecture = it }, pesageFocus)
 

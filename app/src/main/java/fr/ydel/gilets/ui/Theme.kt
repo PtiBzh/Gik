@@ -80,7 +80,7 @@ fun BandeauVerdict(verdict: String, details: String) {
 }
 
 @Composable
-fun CarteGilet(modele: String, idCanonique: String, idClub: String, nominaleN: Int, lestHg: Int) {
+fun CarteGilet(modele: String, idCanonique: String, idClub: String, nominaleN: Int, lestHg: Int, annee: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -94,7 +94,9 @@ fun CarteGilet(modele: String, idCanonique: String, idClub: String, nominaleN: I
             color = ACCENT, fontSize = 16.sp,
         )
         Text(
-            "Flottabilité nominale : $nominaleN N   ·   Lest : $lestHg",
+            "Flottabilité nominale : $nominaleN N" +
+                (if (annee.isNotEmpty()) "   ·   Année $annee" else "") +
+                "   ·   Lest : $lestHg",
             color = TEXTE_ATTENU, fontSize = 14.sp,
         )
     }

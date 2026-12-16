@@ -9,6 +9,7 @@ data class Gilet(
     val idClub: String,        // ex. 55-25 (peut être vide)
     val lestHg: Int,           // colonne « Lest (×100g) », ex. 110
     val flottaNominaleN: Int,  // colonne « Flotta (N) », ex. 50
+    val annee: String = "",     // colonne « Année » (16/12/2026), vide si absente de la feuille
 )
 
 /** Un résultat de test saisi dans l'app. */
@@ -18,6 +19,7 @@ data class Resultat(
     val modele: String,
     val mode: String,            // "poulie" ou "ancien"
     val lestHg: Int,             // recopié de la feuille (colonne Lest)
+    val annee: String = "",      // recopiée de la feuille (colonne Année, 16/12)
     val lecture: Double?,        // kg lus au peson (null si HS visuel)
     val hsVisuel: Boolean,       // HS VISUEL : déchirure / clip cassé / norme illisible (PAS un constat de coule/flotte)
     val detailHs: String = "",    // détail du HS visuel, ex. « déchirure »
@@ -69,7 +71,7 @@ object Csv {
     /** En-tête attendu de la feuille de campagne. */
     val ENTETE = listOf(
         "Modèle", "ID canonique", "ID club", "Test (Visu ou ×100g)",
-        "Lest (×100g)", "Flotta (N)", "Flotta évaluée N", "Δ (N)", "Constat"
+        "Lest (×100g)", "Flotta (N)", "Flotta évaluée N", "Δ (N)", "Constat", "Année"  // 10e colonne, ajoutée le 16/12/2026
     )
 
     fun parse(text: String): List<Gilet> {
@@ -87,6 +89,7 @@ object Csv {
                 idClub = c[2].trim(),
                 lestHg = lest,
                 flottaNominaleN = flotta,
+                annee = c.getOrNull(9)?.trim() ?: "",
             )
         }
     }

@@ -38,6 +38,7 @@ class Store(context: Context) {
                 modele = o.optString("modele"),
                 mode = o.getString("mode"),
                 lestHg = o.optInt("lestHg", 110),
+                annee = o.optString("annee"),
                 lecture = if (o.isNull("lecture")) null else o.getDouble("lecture"),
                 hsVisuel = o.optBoolean("hsVisuel"),
                 detailHs = o.optString("detailHs"),
@@ -58,6 +59,7 @@ class Store(context: Context) {
                 put("modele", r.modele)
                 put("mode", r.mode)
                 put("lestHg", r.lestHg)
+                put("annee", r.annee)
                 put("lecture", r.lecture ?: JSONObject.NULL)
                 put("hsVisuel", r.hsVisuel)
                 put("detailHs", r.detailHs)
@@ -155,7 +157,7 @@ class Store(context: Context) {
                 "", // Flotta (N) nominale : reprise à la transcription
                 r.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
                 r.deltaN?.let { String.format("%.1f", it) } ?: "",
-                constat(r), r.horodatage,
+                constat(r), r.annee, r.horodatage,
             ).joinToString(";")).append('\n')
         }
         return sb.toString()
@@ -180,7 +182,7 @@ class Store(context: Context) {
                 if (g.flottaNominaleN > 0) g.flottaNominaleN.toString() else "",
                 r?.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
                 r?.deltaN?.let { String.format("%.1f", it) } ?: "",
-                r?.let { constat(it) } ?: "",
+                r?.let { constat(it) } ?: "", g.annee,
                 r?.horodatage ?: "",
             ).joinToString(";")).append('\n')
         }
