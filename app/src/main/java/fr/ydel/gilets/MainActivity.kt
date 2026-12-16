@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
         var propositionAjout by remember { mutableStateOf<String?>(null) } // n° scanné inconnu (16/12/2026)
         var listeOuverte by remember { mutableStateOf(false) } // RESTANTS repliée (16/12/2026)
         val pesageFocus = remember { FocusRequester() }
+        var focusPesage by remember { mutableStateOf(0) } // incrémenté au scan/tap liste -> focus pesée (16/12)
         var hsDetail by remember { mutableStateOf("") }
         var hsAutre by remember { mutableStateOf("") }
         var crashText by remember {
@@ -165,6 +166,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         propositionAjout = null
                         selection = g
+                        focusPesage++ // scan reconnu -> focus sur la pesée
                     }
                     verdictAffiche = null
                 }
@@ -181,7 +183,7 @@ class MainActivity : ComponentActivity() {
                     require(parsed.isNotEmpty()) { "CSV illisible ou vide" }
                     store.enregistrerFeuilleImportee(csv)
                     gilets = parsed
-                    message = "Feuille importée : ${parsed.size} gilets. L'APK n'a pas besoin d'être recompilé."
+                    message = "Feuille importée : ${parsed.size} gilets."
                 }.onFailure { message = "Import échoué : ${it.message}" }
             }
         }
@@ -222,8 +224,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        LaunchedEffect(selection?.idCanonique) {
-            if (selection != null) pesageFocus.requestFocus()
+        // Focus auto sur la pesée UNIQUEMENT après un scan (ou un tap dans
+        // la liste RESTANTS), jamais pendant la saisie manuelle du n° (16/12).
+        LaunchedEffect(focusPesage) {
+            if (focusPesage > 0) pesageFocus.requestFocus()
         }
 
         // ---- UI ----
@@ -436,6 +440,7 @@ setPrompt("Visez le code-barres du gilet")
                                                 recherche = g.idCanonique
                                                 verdictAffiche = null
                                                 groupeOuvert = null
+                                                focusPesage++ // tap liste -> focus sur la pesée
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = BG, contentColor = ACCENT),
                                             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
