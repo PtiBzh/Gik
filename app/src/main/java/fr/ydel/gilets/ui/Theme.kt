@@ -80,7 +80,15 @@ fun BandeauVerdict(verdict: String, details: String) {
 }
 
 @Composable
-fun CarteGilet(modele: String, idCanonique: String, idClub: String, nominaleN: Int, lestHg: Int, annee: String) {
+fun CarteGilet(
+    modele: String,
+    idCanonique: String,
+    idClub: String,
+    nominaleN: Int,
+    lestHg: Int,
+    annee: String,
+    precedenteN: Double? = null, // flotta mesurée l'année précédente (17/12/2026)
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -99,6 +107,12 @@ fun CarteGilet(modele: String, idCanonique: String, idClub: String, nominaleN: I
                 "   ·   Lest : $lestHg",
             color = TEXTE_ATTENU, fontSize = 14.sp,
         )
+        if (precedenteN != null) {
+            Text(
+                "Flottabilité année précédente : %.1f N".format(precedenteN),
+                color = TEXTE, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 

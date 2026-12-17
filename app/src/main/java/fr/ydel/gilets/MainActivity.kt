@@ -319,7 +319,12 @@ setPrompt("Visez le code-barres du gilet")
 
                 SelecteurMode(mode) { mode = it; store.enregistrerMode(it); verdictAffiche = null }
 
-                selection?.let { g -> CarteGilet(g.modele, g.idCanonique, g.idClub, g.flottaNominaleN, g.lestHg, g.annee) }
+                selection?.let { g ->
+                    CarteGilet(
+                        g.modele, g.idCanonique, g.idClub, g.flottaNominaleN, g.lestHg, g.annee,
+                        g.flottaPrecedenteN, // différence avec l'année précédente (17/12/2026)
+                    )
+                }
 
                 ChampLecture(lecture, { lecture = it }, pesageFocus)
 
@@ -330,7 +335,10 @@ setPrompt("Visez le code-barres du gilet")
                     else {
                         val f = r.flottaEvalueeN ?: 0.0
                         val d = r.deltaN ?: 0.0
-                        "Flottabilité évaluée : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, d)
+                        var s = "Flottabilité évaluée : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, d)
+                        val prec = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaPrecedenteN
+                        if (prec != null) s += " — N-1 : %.1f N (Δ %+.1f N)".format(prec, f - prec)
+                        s
                     }
                     BandeauVerdict(r.verdict, details)
                 }

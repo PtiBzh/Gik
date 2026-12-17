@@ -36,7 +36,7 @@ Conforme au cahier des charges « Scope — Application Android native ».
 - Importer cette feuille dans l'app (bouton IMPORTER — sélecteur de
   fichiers SAF). **L'APK n'est jamais recompilé** pour une nouvelle campagne.
   Format : séparateur `;`, UTF-8 avec BOM, colonnes
-  `Modèle;ID canonique;ID club;Test (Visu ou ×100g);Lest (×100g);Flotta (N);Flotta évaluée N;Δ (N);Constat;Année` — « Année » ajoutée en 10e colonne le 16/12/2026 (rétrocompatible : une feuille sans cette colonne marche encore).
+  `Modèle;ID canonique;ID club;Test (Visu ou ×100g);Lest (×100g);Flotta (N);Flotta évaluée N;Δ (N);Constat;Année;Flotta N-1 (N)` — « Année » ajoutée en 10e colonne le 16/12/2026, « Flotta N-1 (N) » en 11e le 17/12/2026 (rétrocompatible : une feuille sans ces colonnes marche encore).
 - La liste **RESTANTS** (gilets non testés, groupés par modèle) permet de
   sélectionner un gilet sans scanner.
 
@@ -140,6 +140,7 @@ Distribution Play Store / F-Droid : possible plus tard, pas pour l'hiver.
 
 ## Historique des versions
 
+- **17/12/2026 (Yann) — différence avec l'année précédente** : la feuille Stagadon ajoute « Flotta N-1 (N) » en 11e colonne (flottabilité mesurée de la dernière campagne connue, stockée en base Stagadon — migration 0034). Gik l'affiche sur la carte gilet (« Flottabilité année précédente : 73,5 N ») et le bandeau verdict ajoute « N-1 : 73,5 N (Δ +2,1 N) ». Rétrocompatible : une feuille sans cette colonne n'affiche rien. v2.1 (versionCode 12).
 - **16/12/2026 (Yann) — colonne « Année »** : la feuille campagne Stagadon ajoute « Année » en 10e colonne (après Constat, extraite de la source d'entrée) ; Gik l'affiche sur la carte gilet à côté de la flottabilité nominale (« Flottabilité nominale : 50 N · Année 2025 · Lest : 110 »).
 - **16/12/2026 (Yann) — ergonomie page SAISIE** : formulaire de test en zone fixe en haut (scan, banc, pesée, verdict, HS, VALIDER), liste **RESTANTS repliée** derrière « RESTANTS (n) » en bas (fini le scroll interminable). Onglets en `maxLines=1` (« ➕ NOUVEAU » ne passe plus à la ligne). Bancs : « BANC POULIE » / « ANCIEN BANC » + formule en petit, dernier choix mémorisé. **HS visuel = switch** placé avant le VALIDER (vert) : plus de bouton rouge collé à la validation, le panneau détail (déchirure / clip / norme / autre, obligatoire) se déplie sous le switch. Focus auto + clavier décimal sur la pesée après un SCAN ou un tap dans la liste RESTANTS (jamais pendant la saisie manuelle du n°). **Scan d'un n° inconnu** → bouton « ➕ N° INCONNU — L'AJOUTER » → page ➕ NOUVEAU pré-remplie (tous les modèles proposés + saisie libre), retour auto à la saisie après ajout.
 - **v1.6 (15/12/2026, commit `d5f368a`)`** : focus continu au scan — `ScanActivity` custom (sous-classe `CaptureActivity`) qui force `CameraSettings.FOCUS_MODE_CONTINUOUS` + autoFocus, branchée via `setCaptureActivity` dans les 2 `ScanOptions` (saisie + ➕ nouveau). Constaté sur le Core-X7 : en mode scan la caméra restait floue (pas d'autofocus), l'appli appareil photo native focusse bien.

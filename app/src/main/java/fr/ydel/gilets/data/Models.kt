@@ -10,6 +10,7 @@ data class Gilet(
     val lestHg: Int,           // colonne « Lest (×100g) », ex. 110
     val flottaNominaleN: Int,  // colonne « Flotta (N) », ex. 50
     val annee: String = "",     // colonne « Année » (16/12/2026), vide si absente de la feuille
+    val flottaPrecedenteN: Double? = null, // colonne « Flotta N-1 (N) » (17/12/2026) : flottabilité mesurée de la campagne précédente (export Stagadon), null si jamais mesurée
 )
 
 /** Un résultat de test saisi dans l'app. */
@@ -71,7 +72,8 @@ object Csv {
     /** En-tête attendu de la feuille de campagne. */
     val ENTETE = listOf(
         "Modèle", "ID canonique", "ID club", "Test (Visu ou ×100g)",
-        "Lest (×100g)", "Flotta (N)", "Flotta évaluée N", "Δ (N)", "Constat", "Année"  // 10e colonne, ajoutée le 16/12/2026
+        "Lest (×100g)", "Flotta (N)", "Flotta évaluée N", "Δ (N)", "Constat", "Année",
+        "Flotta N-1 (N)"  // « Année » = 10e colonne (16/12/2026) ; « Flotta N-1 (N) » = 11e (17/12/2026, feuille Stagadon)
     )
 
     fun parse(text: String): List<Gilet> {
@@ -90,6 +92,7 @@ object Csv {
                 lestHg = lest,
                 flottaNominaleN = flotta,
                 annee = c.getOrNull(9)?.trim() ?: "",
+                flottaPrecedenteN = c.getOrNull(10)?.trim()?.replace(',', '.')?.toDoubleOrNull(),
             )
         }
     }
