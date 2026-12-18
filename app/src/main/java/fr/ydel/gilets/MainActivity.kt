@@ -226,7 +226,19 @@ class MainActivity : ComponentActivity() {
                     require(parsed.isNotEmpty()) { "CSV illisible ou vide" }
                     store.enregistrerFeuilleImportee(csv)
                     gilets = parsed
-                    message = "Feuille importée : ${parsed.size} gilets."
+                    // v2.4 : les tests déjà saisis dans la feuille (Constat
+                    // rempli) sont récupérés dans les résultats — après une
+                    // réinstallation en pleine campagne, on repart de la
+                    // feuille complète exportée avant, pas de zéro.
+                    val resImportes = Csv.parseResultats(csv)
+                    if (resImportes.isNotEmpty()) {
+                        resultats = (resImportes + resultats.filter { r ->
+                            resImportes.none { it.idCanonique == r.idCanonique }
+                        }).toMutableList()
+                        store.enregistrerResultats(resultats)
+                    }
+                    message = "Feuille importée : ${parsed.size} gilets" +
+                        (if (resImportes.isNotEmpty()) ", ${resImportes.size} tests existants récupérés." else ".")
                 }.onFailure { message = "Import échoué : ${it.message}" }
             }
         }

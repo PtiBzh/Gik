@@ -97,6 +97,46 @@ object Csv {
         "Flotta N-1 (N)"  // « Année » = 10e colonne (16/12/2026) ; « Flotta N-1 (N) » = 11e (17/12/2026, feuille Stagadon)
     )
 
+    /**
+     * v2.4 (18/12/2026) : récupère les tests DÉJÀ SAISIS dans une feuille
+     * (colonne Constat remplie) — indispensable après une réinstallation
+     * en pleine campagne : les résultats en mémoire sont perdus, mais la
+     * feuille complète exportée avant les contient. Fusion à l'import.
+     */
+    fun parseResultats(text: String): List<Resultat> {
+        val lignes = text.replace("\uFEFF", "").lines().filter { it.isNotBlank() }
+        if (lignes.isEmpty()) return emptyList()
+        val sep = if (lignes[0].count { it == ';' } >= 4) ';' else ','
+        val res = mutableListOf<Resultat>()
+        lignes.drop(1).forEach { ligne ->
+            val c = ligne.split(sep)
+            if (c.size < 9) return@forEach
+            val constat = c[8].trim()
+            if (constat.isEmpty()) return@forEach
+            val hs = constat.contains("HS", ignoreCase = true)
+            val flottaEval = c.getOrNull(6)?.trim()?.replace(',', '.')?.toDoubleOrNull()
+            res.add(
+                Resultat(
+                    idCanonique = c[1].trim().ifEmpty { "club:" + c[2].trim() },
+                    idClub = c[2].trim(),
+                    modele = c[0].trim(),
+                    mode = Protocole.MODE_POULIE,
+                    lestHg = c.getOrNull(4)?.trim()?.toIntOrNull() ?: 110,
+                    annee = c.getOrNull(9)?.trim() ?: "",
+                    lecture = c.getOrNull(3)?.trim()?.toDoubleOrNull()?.let { it / 10.0 }, // ×100 g -> kg nets
+                    hsVisuel = hs && flottaEval == null,
+                    detailHs = if (hs) constat.substringAfter("HS", "").removePrefix("—").removePrefix("-").trim() else "",
+                    flottaEvalueeN = flottaEval,
+                    deltaN = c.getOrNull(7)?.trim()?.replace(',', '.')?.toDoubleOrNull(),
+                    verdict = if (hs) "HS" else "OK",
+                    horodatage = c.getOrNull(11)?.trim() ?: "",
+                    flottaPrecedenteN = c.getOrNull(10)?.trim()?.replace(',', '.')?.toDoubleOrNull(),
+                )
+            )
+        }
+        return res
+    }
+
     fun parse(text: String): List<Gilet> {
         val lignes = text.replace("\uFEFF", "").lines().filter { it.isNotBlank() }
         if (lignes.isEmpty()) return emptyList()

@@ -206,6 +206,11 @@ Correctif : clé composite `cle` = n° de série, sinon `club:{ID club}`,
 utilisée pour l'appariement des résultats, le filtre RESTANTS, les clés de
 liste et l'injection à l'export. Les résultats orphelins à clé vide créés
 avant le correctif sont écartés au chargement (retester le gilet concerné).
+- **Récupération des tests à l'import** : une feuille dont la colonne
+  Constat est remplie (export feuille complète) recharge ces tests dans les
+  résultats. Indispensable après une réinstallation de l'APK debug en pleine
+  campagne (la désinstallation efface les résultats en mémoire) : réimporter
+  la dernière feuille complète exportée pour repartir de l'état exact.
 
 ## Build
 
