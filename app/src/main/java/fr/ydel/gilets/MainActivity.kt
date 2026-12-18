@@ -27,11 +27,10 @@ import fr.ydel.gilets.data.*
 import fr.ydel.gilets.ui.*
 import android.util.Log
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalView
 import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 
 /**
  * Test gilets CNPA — saisie au bac. Portage Kotlin natif de la web app.
@@ -241,25 +240,26 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // v2.3c (18/12) : la boucle de réessais était une race condition —
-        // si le champ avait déjà le focus avant le scan, onFocusChanged ne
-        // se redéclenche pas et le clavier n'était jamais montré ; et tant
-        // que la fenêtre n'a pas récupéré le focus après ZXing, requestFocus()
-        // est ignoré par le système. On attend donc le VRAI focus fenêtre
-        // (LocalWindowInfo + snapshotFlow), puis on demande et on montre.
+        // v2.3d (18/12) : le snapshotFlow sur LocalWindowInfo ne marchait qu'une
+        // fois sur deux — avec Compose ui 1.6 (BOM 2024.06), AndroidWindowInfo
+        // .isWindowFocused n'est PAS un état observable : snapshotFlow émet la
+        // valeur initiale puis ne réémet jamais. Si elle valait false (retour
+        // ZXing), la coroutine restait suspendue pour toujours : aucun focus.
+        // Corrigé seulement en Compose 1.7. On poll donc la VRAIE vue Android
+        // (View.hasWindowFocus(), valeur live), puis focus + clavier, avec une
+        // 2e passe de sécurité 150 ms plus tard.
         val clavier = LocalSoftwareKeyboardController.current
-        val windowInfo = LocalWindowInfo.current
+        val vue = LocalView.current
         LaunchedEffect(focusPesage) {
             if (focusPesage > 0) {
-                // 1. Attendre que la fenêtre Android ait vraiment récupéré le
-                //    focus (retour de l'activité scanner ZXing = quelques dizaines de ms).
-                snapshotFlow { windowInfo.isWindowFocused }
-                    .first { isFocused -> isFocused }
-                // 2. Laisser le pipeline de vue s'attacher.
-                delay(50)
-                // 3. Demander le focus et forcer le clavier — show() est
-                //    indispensable si le champ garde le focus en mémoire
-                //    Compose alors que le clavier était fermé.
+                var essais = 0
+                while (!vue.hasWindowFocus() && essais < 20) { delay(50); essais++ }
+                runCatching { pesageFocus.requestFocus() }
+                clavier?.show()
+                // Ceinture et bretelles : au retour de ZXing le premier
+                // requestFocus() peut tomber juste avant le regroupement
+                // du focus fenêtre — on redemande une fois.
+                delay(150)
                 runCatching { pesageFocus.requestFocus() }
                 clavier?.show()
             }

@@ -140,13 +140,14 @@ Dans **☰ MENU → PARAMÈTRES DE MESURE** :
   l'étiquette à saisir (50/70/100 N). Fini le 50 N fictif pour un modèle
   inconnu, qui produisait des verdicts OK sans valeur. Le champ n'est pas
   effacé après un ajout (saisie en série d'un même modèle).
-- **Autofocus pesée fiabilisé** : la boucle de réessais (race condition — si le
-  champ avait déjà le focus, `onFocusChanged` ne se redéclenche pas et le
-  clavier n'était jamais affiché) est remplacée par l'attente du **vrai focus
-  fenêtre** via `LocalWindowInfo` + `snapshotFlow` (`first { isWindowFocused }`),
-  puis 50 ms, puis `requestFocus()` + `clavier.show()`. Tant que la fenêtre
-  n'a pas récupéré le focus après ZXing, tout `requestFocus()` est ignoré
-  par Android — c'est la cause de l'échec aléatoire.
+- **Autofocus pesée fiabilisé** : polling de la **vraie vue Android**
+  (`View.hasWindowFocus()`, jusqu'à 20 × 50 ms) puis `requestFocus()` +
+  `clavier.show()`, avec une 2e passe de sécurité 150 ms plus tard. Les deux
+  tentatives précédentes échouaient : boucle de réessais = race condition (si
+  le champ avait déjà le focus, `onFocusChanged` ne se redéclenche pas) ;
+  `snapshotFlow { LocalWindowInfo.isWindowFocused }` = non observable en
+  Compose ui 1.6 (BOM 2024.06) — corrigé seulement en 1.7 — la coroutine
+  restait suspendue si la valeur lue valait `false` au retour de ZXing.
 
 ## Build
 
