@@ -116,6 +116,36 @@ Dans **☰ MENU → PARAMÈTRES DE MESURE** :
   dont l'ID canonique contient la saisie restent proposés ; champ vide = tous
   les modèles, comme avant).
 
+## v2.3 (18/12/2026)
+
+- **Ajouter un gilet inconnu le rend immédiatement mesurable** : le gilet créé
+  via ➕ NOUVEAU est maintenant aussi ajouté à la feuille de campagne chargée
+  (en mémoire **et** dans le CSV persisté), puis sélectionné automatiquement
+  pour la pesée. Son lest est hérité d'un gilet de même modèle présent dans
+  la feuille (sinon 110) ; sa flottabilité nominale vient du nouveau champ
+  dédié (voir ci-dessous).
+- Il apparaît donc dans **EXPORTER LA FEUILLE COMPLÈTE** comme les autres
+  gilets, et survit à un redémarrage de l'app.
+- L'export `nouveaux-gilets.csv` reste inchangé (identité seule, pour
+  l'import Stagadon).
+- **Un seul export** : **EXPORTER RÉSULTATS CSV** est supprimé. L'import
+  Stagadon (`/fleet/import/tests`) ne lit que la colonne « Constat », donc
+  la feuille complète suffit pour l'aller-retour Stagadon → Gik → Stagadon.
+- **Page TEST EN COURS** (bouton dans ☰ MENU) : avancement, gilet
+  sélectionné, liste de tous les verdicts saisis (du plus récent au plus
+  ancien) avec bouton RETESTER, et **RÉINITIALISER LE TEST** en rouge
+  (idem dans ☰ MENU — action destructive).
+- **Flottabilité nominale obligatoire sur ➕ NOUVEAU** : champ dédié,
+  prérempli par héritage au clic sur une chip modèle, sinon valeur de
+  l'étiquette à saisir (50/70/100 N). Fini le 50 N fictif pour un modèle
+  inconnu, qui produisait des verdicts OK sans valeur. Le champ n'est pas
+  effacé après un ajout (saisie en série d'un même modèle).
+- **Autofocus pesée fiabilisé** : au lieu d'un délai fixe, la demande de focus
+  est vérifiée via `onFocusChanged` et réessayée jusqu'à 6 fois (~150 ms
+  d'intervalle), puis le clavier est affiché. Cause de l'échec aléatoire :
+  le retour du scanner ZXing fait perdre le focus fenêtre à Android, et un
+  `requestFocus()` au mauvais moment est silencieusement ignoré.
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).

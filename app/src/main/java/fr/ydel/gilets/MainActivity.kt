@@ -26,8 +26,10 @@ import com.journeyapps.barcodescanner.ScanOptions
 import fr.ydel.gilets.data.*
 import fr.ydel.gilets.ui.*
 import android.util.Log
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import java.io.File
 import kotlin.system.exitProcess
+import kotlinx.coroutines.delay
 
 /**
  * Test gilets CNPA — saisie au bac. Portage Kotlin natif de la web app.
@@ -86,6 +88,10 @@ class MainActivity : ComponentActivity() {
         var nouveauModele by remember { mutableStateOf("") }
         var nouveauId by remember { mutableStateOf("") }
         var nouveauClub by remember { mutableStateOf("") }
+        // v2.3 (18/12) : nominale obligatoire — un modèle inconnu héritait d'un
+        // 50 N fictif, d'où des verdicts OK sans valeur. Préremplie par héritage
+        // de modèle, saisie manuelle sinon (étiquette du gilet : 50/70/100 N).
+        var nouveauFlotta by remember { mutableStateOf("") }
         var scanCible by remember { mutableStateOf("recherche") } // "recherche" (saisie) ou "nouveau"
         // Panneau HS visuel (13/12/2026 : déchirure / clip cassé / norme illisible, avec détail)
         var panneauHs by remember { mutableStateOf(false) }
@@ -208,18 +214,6 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { message = "Import échoué : ${it.message}" }
             }
         }
-        val exportCsv = rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument("text/csv")
-        ) { uri ->
-            if (uri != null) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)!!.use { os ->
-                        os.write(store.exportCsv(resultats, gilets).toByteArray(Charsets.UTF_8))
-                    }
-                    message = "Export CSV écrit (${resultats.size} lignes)."
-                }.onFailure { message = "Export échoué : ${it.message}" }
-            }
-        }
         val exportFeuille = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("text/csv")
         ) { uri ->
@@ -245,10 +239,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Focus auto sur la pesée UNIQUEMENT après un scan (ou un tap dans
-        // la liste RESTANTS), jamais pendant la saisie manuelle du n° (16/12).
+        // v2.3b : plus de délai aveugle — on demande le focus, on VÉRIFIE via
+        // onFocusChanged qu'il est pris, sinon on réessaie (jusqu'à 6 fois,
+        // ~150 ms d'intervalle). Le retour du scanner ZXing fait perdre le
+        // focus fenêtre à Android, d'où l'échec aléatoire de requestFocus().
+        val clavier = LocalSoftwareKeyboardController.current
+        var pesageFocalise by remember { mutableStateOf(false) }
         LaunchedEffect(focusPesage) {
-            if (focusPesage > 0) pesageFocus.requestFocus()
+            if (focusPesage > 0) {
+                pesageFocalise = false
+                var tentative = 0
+                while (!pesageFocalise && tentative < 6) {
+                    if (tentative > 0) delay(150)
+                    runCatching { pesageFocus.requestFocus() }
+                    tentative++
+                }
+                if (pesageFocalise) clavier?.show()
+            }
         }
 
         // ---- UI ----
@@ -355,6 +362,7 @@ setPrompt("Visez le code-barres du gilet")
                     onChange = { lecture = it },
                     unite = uniteLecture,
                     focusRequester = pesageFocus,
+                    onFocusChanged = { f -> pesageFocalise = f },
                 )
                 // -1 sert uniquement de sentinelle d'affichage pour une saisie invalide.
                 val tareAffichee = tareSaisie.replace(',', '.').toDoubleOrNull() ?: -1.0
@@ -521,7 +529,95 @@ setPrompt("Visez le code-barres du gilet")
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                if (page == "nouveau") {
+                if (page == "test") {
+                    // Page TEST EN COURS (v2.3, 18/12/2026) : vue de la campagne
+                    // saisie — avancement, gilet sélectionné, tous les verdicts.
+                    BarreProgres(testes = resultats.size, total = gilets.size)
+                    Text(
+                        "TEST EN COURS",
+                        color = ACCENT, fontSize = 18.sp, fontWeight = FontWeight.Black,
+                    )
+                    selection?.let { g ->
+                        Text("Gilet sélectionné :", color = TEXTE_ATTENU, fontSize = 14.sp)
+                        CarteGilet(
+                            g.modele, g.idCanonique, g.idClub, g.flottaNominaleN, g.lestHg, g.annee,
+                            g.flottaPrecedenteN,
+                        )
+                    }
+                    Text(
+                        "Verdicts saisis (${resultats.size}) :",
+                        color = TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    )
+                    if (resultats.isEmpty()) {
+                        Text("Aucun test saisi pour l'instant.", color = TEXTE_ATTENU, fontSize = 15.sp)
+                    } else {
+                        resultats.sortedByDescending { it.horodatage }.forEach { r ->
+                            val g = gilets.firstOrNull { it.idCanonique == r.idCanonique }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (r.verdict == "OK") OK_FOND else HS_FOND,
+                                        androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        (if (r.idClub.isNotEmpty()) r.idClub else r.idCanonique) +
+                                            "  ·  " + r.modele,
+                                        color = TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        if (r.hsVisuel)
+                                            "HS visuel${if (r.detailHs.isNotBlank()) " — ${r.detailHs}" else ""} · ${r.horodatage}"
+                                        else
+                                            "%.1f N (Δ %+.1f) · ${r.horodatage}".format(
+                                                r.flottaEvalueeN ?: 0.0, r.deltaN ?: 0.0,
+                                            ),
+                                        color = TEXTE_ATTENU, fontSize = 13.sp,
+                                    )
+                                }
+                                Text(
+                                    if (r.verdict == "OK") "✓ OK" else "✗ HS",
+                                    color = if (r.verdict == "OK") OK_TEXTE else HS_TEXTE,
+                                    fontSize = 20.sp, fontWeight = FontWeight.Black,
+                                )
+                                if (g != null) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Button(
+                                        onClick = {
+                                            selection = g
+                                            recherche = g.idCanonique
+                                            verdictAffiche = r
+                                            page = "saisie"
+                                            focusPesage++
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = CARTE, contentColor = ACCENT,
+                                        ),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    ) { Text("RETESTER", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+                    BoutonGeant(
+                        "RÉINITIALISER LE TEST\n(efface les ${resultats.size} verdicts)",
+                        {
+                            resultats = mutableListOf()
+                            store.enregistrerResultats(resultats)
+                            verdictAffiche = null
+                            message = "Résultats effacés."
+                        },
+                        fond = HS_FOND, texteCouleur = HS_TEXTE, // rouge : action destructive
+                        actif = resultats.isNotEmpty(),
+                    )
+                    BoutonGeant("← RETOUR À LA SAISIE", { page = "saisie" }, texteCouleur = TEXTE_ATTENU)
+                } else if (page == "nouveau") {
                     // Page ➕ NOUVEAU (13/12/2026) : saisir un gilet neuf, hors
                     // campagne. Exporté à part (nouveaux-gilets.csv) puis importé
                     // côté Stagadon via /fleet/import/nouveaux.
@@ -546,7 +642,12 @@ setPrompt("Visez le code-barres du gilet")
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ligne.forEach { m ->
                                         Button(
-                                            onClick = { nouveauModele = m },
+                                            onClick = {
+                                                nouveauModele = m
+                                                // v2.3 : chip sélectionnée -> nominale préremplie par héritage
+                                                gilets.firstOrNull { it.modele.equals(m, ignoreCase = true) }
+                                                    ?.let { nouveauFlotta = it.flottaNominaleN.toString() }
+                                            },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (nouveauModele == m) ACCENT else CARTE,
                                                 contentColor = if (nouveauModele == m) BG else TEXTE,
@@ -566,6 +667,20 @@ setPrompt("Visez le code-barres du gilet")
                         label = { Text("Modèle (saisie libre si absent de la liste)", color = TEXTE_ATTENU) },
                         singleLine = true,
                         textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 20.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ACCENT, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = ACCENT,
+                        ),
+                    )
+                    OutlinedTextField(
+                        value = nouveauFlotta,
+                        onValueChange = { s -> nouveauFlotta = s.filter { it.isDigit() } },
+                        label = { Text("Flottabilité nominale (N) — étiquette du gilet, ex. 50 / 70 / 100", color = TEXTE_ATTENU) },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 20.sp),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = ACCENT, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = ACCENT,
@@ -629,10 +744,47 @@ setPrompt("Visez le code-barres du gilet neuf")
                                 message = "Il faut un n° de série OU un ID club (un des deux suffit)."
                                 return@BoutonGeant
                             }
+                            // v2.3 (18/12) : nominale OBLIGATOIRE. Préremplie par
+                            // héritage au clic sur une chip modèle ; pour un modèle
+                            // inconnu il faut la valeur de l'étiquette — plus de
+                            // 50 N fictif qui produisait des verdicts OK sans valeur.
+                            val flottaSaisie = nouveauFlotta.trim().toIntOrNull()
+                            if (flottaSaisie == null || flottaSaisie <= 0) {
+                                message = "Flottabilité nominale obligatoire — lis l'étiquette du gilet (ex. 50 / 70 / 100 N)."
+                                return@BoutonGeant
+                            }
                             nouveaux = (nouveaux + NouveauGilet(m, sn, club, store.maintenant())).toMutableList()
                             store.enregistrerNouveaux(nouveaux)
+                            // v2.3 : le gilet est aussi ajouté à la feuille chargée,
+                            // sinon il n'est ni mesurable ni exporté avec les résultats.
+                            // Lest hérité d'un gilet de même modèle si la feuille en
+                            // contient un, sinon 110.
+                            val ref = gilets.firstOrNull { it.modele.equals(m, ignoreCase = true) }
+                            val g = Gilet(
+                                modele = m,
+                                idCanonique = sn,
+                                idClub = club,
+                                lestHg = ref?.lestHg ?: 110,
+                                flottaNominaleN = flottaSaisie,
+                            )
+                            gilets = (gilets + g).toMutableList()
+                            // Persistance : la ligne est ajoutée à la feuille importée,
+                            // donc le gilet survit à un redémarrage de l'app.
+                            val feuille = store.chargerFeuille()
+                            val ligne = listOf(
+                                g.modele, g.idCanonique, g.idClub, "",
+                                g.lestHg.toString(), g.flottaNominaleN.toString(),
+                                "", "", "", "", "",
+                            ).joinToString(";")
+                            val nouvelleFeuille = if (feuille.isBlank())
+                                Csv.ENTETE.joinToString(";") + "\n" + ligne
+                            else
+                                feuille.trimEnd() + "\n" + ligne
+                            store.enregistrerFeuilleImportee(nouvelleFeuille)
+                            selection = g
+                            focusPesage++
                             nouveauModele = ""; nouveauId = ""; nouveauClub = ""
-                            message = "Gilet ajouté (${nouveaux.size} en attente d'export) — retour à la saisie."
+                            message = "Gilet ajouté et sélectionné — saisis la flottabilité."
                             page = "saisie"
                         },
                     )
@@ -698,12 +850,15 @@ setPrompt("Visez le code-barres du gilet neuf")
                     },
                 )
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BoutonGeant("IMPORTER\nFEUILLE CSV", { // Filtre « */* » : sur Android 16, un filtre MIME text/csv grise les fichiers
+                // v2.3 : un seul export — la feuille complète suffit pour
+                // l'aller-retour Stagadon (l'import ne lit que la colonne
+                // « Constat »). L'export « résultats seuls » est supprimé.
+                BoutonGeant(
+                    "IMPORTER UNE FEUILLE CSV\n(export Stagadon : campagne-gilets.csv)",
+                    { // Filtre « */* » : sur Android 16, un filtre MIME text/csv grise les fichiers
                     // .csv dans le sélecteur SAF (13/12/2026) — le parseur valide le contenu.
-                    importCsv.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
-                    BoutonGeant("EXPORTER\nRÉSULTATS CSV", { exportCsv.launch("campagne-gilets-resultats.csv") }, modifier = Modifier.weight(1f))
-                }
+                    importCsv.launch(arrayOf("*/*")) },
+                )
                 BoutonGeant(
                     "EXPORTER LA FEUILLE COMPLÈTE\n(${resultats.size}/${gilets.size} testés)",
                     { exportFeuille.launch("campagne-gilets-complete.csv") },
@@ -715,6 +870,11 @@ setPrompt("Visez le code-barres du gilet neuf")
                     actif = nouveaux.isNotEmpty(),
                 )
                 BoutonGeant(
+                    "VOIR LE TEST EN COURS\n(${resultats.size}/${gilets.size} testés)",
+                    { page = "test" },
+                    fond = ACCENT, texteCouleur = BG,
+                )
+                BoutonGeant(
                     "RÉINITIALISER LES RÉSULTATS",
                     {
                         resultats = mutableListOf()
@@ -722,7 +882,7 @@ setPrompt("Visez le code-barres du gilet neuf")
                         verdictAffiche = null
                         message = "Résultats effacés."
                     },
-                    texteCouleur = TEXTE_ATTENU,
+                    fond = HS_FOND, texteCouleur = HS_TEXTE, // v2.3 : rouge — action destructive
                 )
                 }
                 }

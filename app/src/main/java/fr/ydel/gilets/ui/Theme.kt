@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.ydel.gilets.data.Protocole
@@ -123,6 +124,7 @@ fun ChampLecture(
     onChange: (String) -> Unit,
     unite: String = Protocole.UNITE_KG,
     focusRequester: FocusRequester? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
     val dixiemes = unite == Protocole.UNITE_DIXIEMES_KG
     OutlinedTextField(
@@ -141,7 +143,10 @@ fun ChampLecture(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (dixiemes) KeyboardType.Number else KeyboardType.Decimal,
         ),
-        modifier = Modifier.fillMaxWidth().let { m -> if (focusRequester != null) m.focusRequester(focusRequester) else m },
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { m -> if (focusRequester != null) m.focusRequester(focusRequester) else m }
+            .let { m -> if (onFocusChanged != null) m.onFocusChanged { onFocusChanged(it.isFocused) } else m },
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = ACCENT,
             unfocusedBorderColor = TEXTE_ATTENU,
