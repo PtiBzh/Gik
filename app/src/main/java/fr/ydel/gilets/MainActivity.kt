@@ -70,7 +70,12 @@ class MainActivity : ComponentActivity() {
 
         // ---- État ----
         var gilets by remember { mutableStateOf(listOf<Gilet>()) }
-        var resultats by remember { mutableStateOf(store.lireResultats()) }
+        var resultats by remember {
+            // v2.4 : on écarte les résultats orphelins à clé vide (créés avant
+            // la clé composite par un test de gilet sans n° de série — ils
+            // marquaient TOUS les gilets sans série comme testés).
+            mutableStateOf(store.lireResultats().filter { it.idCanonique.isNotBlank() })
+        }
         // v2.2 : seuls les nouveaux tests POULIE sont proposés. L'ancien code
         // reste dans Protocole/CsvExport pour relire d'éventuels résultats anciens.
         var uniteLecture by remember { mutableStateOf(store.lireUniteLecture()) }
@@ -146,7 +151,7 @@ class MainActivity : ComponentActivity() {
             val flotta = Protocole.flottabiliteN(Protocole.MODE_POULIE, kgNet, g.lestHg)
             val verdict = Protocole.verdict(flotta, g.flottaNominaleN)
             val r = Resultat(
-                idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
+                idCanonique = g.cle, idClub = g.idClub, modele = g.modele,
                 mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
                 lecture = kgNet, hsVisuel = false,
                 flottaEvalueeN = flotta, deltaN = flotta - g.flottaNominaleN,
@@ -165,7 +170,7 @@ class MainActivity : ComponentActivity() {
         fun hsVisuel(g: Gilet?, detail: String) {
             if (g == null) { message = "Aucun gilet sélectionné."; return }
             val r = Resultat(
-                idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
+                idCanonique = g.cle, idClub = g.idClub, modele = g.modele,
                 mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
                 lecture = null, hsVisuel = true, detailHs = detail,
                 flottaEvalueeN = null, deltaN = null,
@@ -429,7 +434,7 @@ setPrompt("Visez le code-barres du gilet")
                 }
 
                 verdictAffiche?.let { r ->
-                    val nominale = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaNominaleN
+                    val nominale = gilets.firstOrNull { it.cle == r.idCanonique }?.flottaNominaleN
                     val details = if (r.hsVisuel)
                         "HS visuel${if (r.detailHs.isNotBlank()) " — ${r.detailHs}" else ""} — non conforme d'office (déchirure / clip cassé / norme illisible)."
                     else {
@@ -437,7 +442,7 @@ setPrompt("Visez le code-barres du gilet")
                         val d = r.deltaN ?: 0.0
                         var s = "Flottabilité évaluée : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, d)
                         val prec = r.flottaPrecedenteN
-                            ?: gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaPrecedenteN
+                            ?: gilets.firstOrNull { it.cle == r.idCanonique }?.flottaPrecedenteN
                         if (prec != null) s += " — N-1 : %.1f N (Δ %+.1f N)".format(prec, f - prec)
                         s
                     }
@@ -512,7 +517,7 @@ setPrompt("Visez le code-barres du gilet")
                 BoutonGeant("VALIDER LE TEST", { valide(selection) }, fond = OK_FOND, texteCouleur = OK_TEXTE)
                 }
 
-                val restants = gilets.filter { g -> resultats.none { it.idCanonique == g.idCanonique } }
+                val restants = gilets.filter { g -> resultats.none { it.idCanonique == g.cle } }
                 if (!listeOuverte) {
                     Button(
                         onClick = { listeOuverte = true },
@@ -542,7 +547,7 @@ setPrompt("Visez le code-barres du gilet")
                                     }
                                 }
                                 if (groupeOuvert == modele) {
-                                    items(liste.sortedBy { it.idClub }, key = { it.idCanonique }) { g ->
+                                    items(liste.sortedBy { it.idClub }, key = { it.cle }) { g ->
                                         Button(
                                             onClick = {
                                                 selection = g
@@ -599,7 +604,7 @@ setPrompt("Visez le code-barres du gilet")
                         Text("Aucun test saisi pour l'instant.", color = TEXTE_ATTENU, fontSize = 15.sp)
                     } else {
                         resultats.sortedByDescending { it.horodatage }.forEach { r ->
-                            val g = gilets.firstOrNull { it.idCanonique == r.idCanonique }
+                            val g = gilets.firstOrNull { it.cle == r.idCanonique }
                             Row(
                                 Modifier
                                     .fillMaxWidth()

@@ -57,7 +57,7 @@ object CsvExport {
         val sb = StringBuilder()
         sb.append(Csv.ENTETE.joinToString(";")).append(";Horodatage\n")
         gilets.forEach { g ->
-            val r = parId[g.idCanonique]
+            val r = parId[g.cle]
             sb.append(listOf(
                 q(g.modele), q(g.idCanonique), q(g.idClub),
                 r?.let { testCell(it) } ?: "",

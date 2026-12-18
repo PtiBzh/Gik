@@ -11,7 +11,15 @@ data class Gilet(
     val flottaNominaleN: Int,  // colonne « Flotta (N) », ex. 50
     val annee: String = "",     // colonne « Année » (16/12/2026), vide si absente de la feuille
     val flottaPrecedenteN: Double? = null, // colonne « Flotta N-1 (N) » (17/12/2026) : flottabilité mesurée de la campagne précédente (export Stagadon), null si jamais mesurée
-)
+) {
+    /**
+     * v2.4 (18/12/2026) : clé d'identification. Les Spinlock / Neilpryde /
+     * Ultim n'ont PAS de n° de série (idCanonique vide) — sans cette clé
+     * composite, ils partageaient tous la clé "" et un seul test les
+     * marquait tous « testés » d'un coup (ils disparaissaient des RESTANTS).
+     */
+    val cle: String get() = idCanonique.ifEmpty { "club:" + idClub }
+}
 
 /** Un résultat de test saisi dans l'app. */
 data class Resultat(

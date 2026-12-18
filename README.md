@@ -195,6 +195,18 @@ La v2.3.4 cassait la CI (Kotlin) : dans `champs()`, la var de classe `c`
 d'une var capturée par une fermeture (`c.simpleName`). Corrigé en copiant la
 classe courante dans un `val` local avant la lambda.
 
+## v2.4 (18/12/2026) — gilets sans n° de série (Spinlock, Neilpryde, Ultim)
+
+Bug : ces gilets n'ont pas d'ID canonique (seulement un ID club). Tout
+l'appariement (RESTANTS, résultats, export, clés de liste) se faisait sur
+l'ID canonique : tous partageaient la clé vide « », et le premier test d'un
+seul d'entre eux marquait les ~27 gilets sans série comme testés d'un coup
+(disparition des Spinlock des RESTANTS, 190 restants au lieu de 216).
+Correctif : clé composite `cle` = n° de série, sinon `club:{ID club}`,
+utilisée pour l'appariement des résultats, le filtre RESTANTS, les clés de
+liste et l'injection à l'export. Les résultats orphelins à clé vide créés
+avant le correctif sont écartés au chargement (retester le gilet concerné).
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).
