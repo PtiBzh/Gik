@@ -14,34 +14,48 @@ import com.journeyapps.barcodescanner.camera.CameraSettings
 import java.lang.reflect.Field
 
 /**
- * Scan avec focus force (15/12/2026, Core-X7).
- * v1.9 : focusMode CONTINUOUS + autoFocus() one-shot relance toutes les 1,5 s
- * via la camera de la lib (champ prive cameraManager atteint par reflection,
- * CameraManager.getCamera() est public). Contournement robuste quand le
- * driver ne fait pas le focus continu en preview.
- * v1.8 : choix de la camera arriere via Camera2 sans l ouvrir.
+ * Scan avec focus forcé (15/12/2026, Core-X7).
+ * v2.3.2 (18/12/2026) : image floue « une fois sur deux » — trois causes :
+ * le one-shot ne partait que toutes les 3 s (départ 800 ms), certains drivers
+ * ignorent autoFocus(null), et un 2e autoFocus sans cancelAutoFocus() peut
+ * être ignoré. Corrections : one-shot toutes les 1,5 s (départ 400 ms),
+ * cancelAutoFocus() avant chaque demande, callback NON NULL, et TAP sur
+ * l'écran pour refocaliser à la demande.
+ * v1.9 : focusMode CONTINUOUS + autoFocus() one-shot via la caméra de la lib
+ * (champ privé cameraManager atteint par réflexion, CameraManager.getCamera()
+ * est public). Contournement robuste quand le driver ne fait pas le focus
+ * continu en preview.
+ * v1.8 : choix de la caméra arrière via Camera2 sans l'ouvrir.
  */
 class ScanActivity : CaptureActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var decorated: DecoratedBarcodeView? = null
 
+    /** One-shot AF via l'ancienne API Camera1 de la lib (réflexion). */
+    private fun forcerFocus() {
+        try {
+            val bv = decorated?.barcodeView ?: return
+            var c: Class<*>? = bv.javaClass
+            var f: Field? = null
+            while (c != null && f == null) {
+                try { f = c.getDeclaredField("cameraManager") } catch (e: NoSuchFieldException) { c = c.superclass }
+            }
+            f?.isAccessible = true
+            val cm = f?.get(bv)
+            val cam = cm?.javaClass?.getMethod("getCamera")?.invoke(cm) as? Camera ?: return
+            // Certains drivers ignorent un autoFocus sans cancel préalable,
+            // et un callback null peut aussi être ignoré : on blinde les deux.
+            runCatching { cam.cancelAutoFocus() }
+            cam.autoFocus { _, _ -> }
+        } catch (e: Exception) {
+            Log.w("GikScan", "autoFocus manuel: " + e.message)
+        }
+    }
+
     private val focusRunnable = object : Runnable {
         override fun run() {
-            try {
-                val bv = decorated?.barcodeView ?: throw IllegalStateException("pas de vue")
-                var c: Class<*>? = bv.javaClass
-                var f: Field? = null
-                while (c != null && f == null) {
-                    try { f = c.getDeclaredField("cameraManager") } catch (e: NoSuchFieldException) { c = c.superclass }
-                }
-                f?.isAccessible = true
-                val cm = f?.get(bv)
-                val cam = cm?.javaClass?.getMethod("getCamera")?.invoke(cm) as? Camera
-                cam?.autoFocus(null)
-            } catch (e: Exception) {
-                Log.w("GikScan", "autoFocus manuel: " + e.message)
-            }
-            handler.postDelayed(this, 3000)
+            forcerFocus()
+            handler.postDelayed(this, 1500)
         }
     }
 
@@ -49,7 +63,7 @@ class ScanActivity : CaptureActivity() {
         val v = super.initializeContent()
         decorated = v
         val cs = CameraSettings()
-        cs.isAutoFocusEnabled = false  // plus d AutoFocusManager lib : c est le handler qui pilote (evite le double autoFocus qui bloque preview/scan)
+        cs.isAutoFocusEnabled = false  // plus d'AutoFocusManager lib : c'est le handler qui pilote (évite le double autofocus qui bloque preview/scan)
         cs.focusMode = CameraSettings.FocusMode.CONTINUOUS
         var bestId = -1
         var bestScore = -1
@@ -68,13 +82,16 @@ class ScanActivity : CaptureActivity() {
         }
         if (bestScore >= 1 && bestId >= 0) cs.requestedCameraId = bestId
         v.cameraSettings = cs
-        Toast.makeText(this, "Gik scan: cameraId=$bestId score=$bestScore", Toast.LENGTH_LONG).show()
+        // v2.3.2 : TAP sur l'écran = refocalisation immédiate. Si l'image
+        // est floue, un tap suffit au lieu d'attendre le prochain tick.
+        v.setOnClickListener { forcerFocus() }
+        Toast.makeText(this, "Gik scan: cameraId=$bestId score=$bestScore — tap pour refocaliser", Toast.LENGTH_LONG).show()
         return v
     }
 
     override fun onResume() {
         super.onResume()
-        handler.postDelayed(focusRunnable, 800)
+        handler.postDelayed(focusRunnable, 400)
     }
 
     override fun onPause() {

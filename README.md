@@ -157,6 +157,15 @@ Instrumentation temporaire (à retirer une fois le problème réglé) : chaque
 `requestFocus()`, état réel du champ via `onFocusChanged`, clavier. Le journal
 complet est aussi écrit dans `filesDir/focus-log.txt`.
 
+## v2.3.2 (18/12/2026) — autofocus caméra
+
+« Image floue une fois sur deux » dans le scanner : le one-shot AF ne partait
+que toutes les 3 s (départ 800 ms), certains drivers ignorent `autoFocus(null)`
+et un 2e `autoFocus` sans `cancelAutoFocus()` peut être ignoré. Corrections :
+one-shot toutes les 1,5 s (départ 400 ms), `cancelAutoFocus()` avant chaque
+demande, callback non null, et **tap sur l'écran pour refocaliser** à la
+demande (rappel dans le toast du scan).
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).
