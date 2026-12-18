@@ -21,13 +21,14 @@ data class Resultat(
     val mode: String,            // "poulie" ou "ancien"
     val lestHg: Int,             // recopié de la feuille (colonne Lest)
     val annee: String = "",      // recopiée de la feuille (colonne Année, 16/12)
-    val lecture: Double?,        // kg lus au peson (null si HS visuel)
+    val lecture: Double?,        // kg nets, tare déduite (null si HS visuel)
     val hsVisuel: Boolean,       // HS VISUEL : déchirure / clip cassé / norme illisible (PAS un constat de coule/flotte)
     val detailHs: String = "",    // détail du HS visuel, ex. « déchirure »
     val flottaEvalueeN: Double?, // calculée
     val deltaN: Double?,         // flotta évaluée − nominale
     val verdict: String,         // "OK" / "HS"
     val horodatage: String,      // ISO-8601 local
+    val flottaPrecedenteN: Double? = null, // recopiée de la feuille pour l'export des seuls résultats
 )
 
 /** Un gilet neuf saisi dans l'app (page ➕ NOUVEAU), en attente d'import Stagadon. */
@@ -39,18 +40,30 @@ data class NouveauGilet(
 )
 
 object Protocole {
-    const val MODE_POULIE = "poulie"   // montage poulie : lecture = flottabilité directe
-    const val MODE_ANCIEN = "ancien"   // ancien protocole : (Lest − Test) × 9,8
+    const val MODE_POULIE = "poulie"   // montage poulie : lecture nette = flottabilité directe
+    const val MODE_ANCIEN = "ancien"   // code conservé, retiré de l'interface en v2.2
+    const val UNITE_KG = "kg"
+    const val UNITE_DIXIEMES_KG = "dixiemesKg" // 1 unité saisie = 0,1 kg = 100 g
     const val G = 9.8
+
+    /** Convertit la saisie dans l'unité choisie, puis déduit la tare (en kg). */
+    fun lectureNetteKg(valeurSaisie: Double, unite: String, tareKg: Double): Double {
+        val lectureKg = when (unite) {
+            UNITE_KG -> valeurSaisie
+            UNITE_DIXIEMES_KG -> valeurSaisie / 10.0
+            else -> throw IllegalArgumentException("unité inconnue: $unite")
+        }
+        return lectureKg - tareKg
+    }
 
     /**
      * Calcule la flottabilité (N) selon le mode.
-     * @param lectureKg valeur lue au peson, en kg
+     * @param lectureKg valeur nette lue au peson, en kg, tare déjà déduite
      * @param lestHg lest de la ligne (colonne ×100g), utilisé en mode ancien
      */
     fun flottabiliteN(mode: String, lectureKg: Double, lestHg: Int): Double = when (mode) {
         MODE_POULIE -> lectureKg * G
-        // Test (×100g) = lecture en hectogrammes : (Lest − Test)/10 kg → ×9,8
+        // Code de l'ancien protocole conservé ; plus proposé dans l'interface (v2.2).
         MODE_ANCIEN -> (lestHg / 10.0 - lectureKg) * G
         else -> throw IllegalArgumentException("mode inconnu: $mode")
     }

@@ -68,7 +68,12 @@ class MainActivity : ComponentActivity() {
         // ---- État ----
         var gilets by remember { mutableStateOf(listOf<Gilet>()) }
         var resultats by remember { mutableStateOf(store.lireResultats()) }
-        var mode by remember { mutableStateOf(store.lireMode()) } // poulie = défaut, mémorisé (16/12/2026)
+        // v2.2 : seuls les nouveaux tests POULIE sont proposés. L'ancien code
+        // reste dans Protocole/CsvExport pour relire d'éventuels résultats anciens.
+        var uniteLecture by remember { mutableStateOf(store.lireUniteLecture()) }
+        var tareSaisie by remember {
+            mutableStateOf(store.lireTareKg().toString().replace('.', ','))
+        }
         var recherche by remember { mutableStateOf("") }
         var selection by remember { mutableStateOf<Gilet?>(null) }
         var lecture by remember { mutableStateOf("") }
@@ -107,15 +112,30 @@ class MainActivity : ComponentActivity() {
 
         fun valide(g: Gilet?): Boolean {
             if (g == null) { message = "Aucun gilet sélectionné — scanne ou saisis un n°."; return false }
-            val kg = lecture.replace(',', '.').toDoubleOrNull()
-            if (kg == null || kg < 0) { message = "Lecture peson invalide."; return false }
-            val flotta = Protocole.flottabiliteN(mode, kg, g.lestHg)
+            val valeur = lecture.replace(',', '.').toDoubleOrNull()
+            if (valeur == null || valeur < 0.0) {
+                message = "Lecture peson invalide."
+                return false
+            }
+            val tareKg = tareSaisie.replace(',', '.').toDoubleOrNull()
+            if (tareKg == null || tareKg < 0.0) {
+                message = "Tare invalide — règle-la dans ☰ MENU (0 si déjà déduite)."
+                return false
+            }
+            val kgNet = Protocole.lectureNetteKg(valeur, uniteLecture, tareKg)
+            if (kgNet < 0.0) {
+                message = "Lecture nette négative : vérifie la tare de $tareKg kg."
+                return false
+            }
+            val flotta = Protocole.flottabiliteN(Protocole.MODE_POULIE, kgNet, g.lestHg)
             val verdict = Protocole.verdict(flotta, g.flottaNominaleN)
             val r = Resultat(
                 idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
-                mode = mode, lestHg = g.lestHg, annee = g.annee, lecture = kg, hsVisuel = false,
+                mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
+                lecture = kgNet, hsVisuel = false,
                 flottaEvalueeN = flotta, deltaN = flotta - g.flottaNominaleN,
                 verdict = verdict, horodatage = store.maintenant(),
+                flottaPrecedenteN = g.flottaPrecedenteN,
             )
             resultats = (resultats.filter { it.idCanonique != r.idCanonique } + r).toMutableList()
             store.enregistrerResultats(resultats)
@@ -130,10 +150,11 @@ class MainActivity : ComponentActivity() {
             if (g == null) { message = "Aucun gilet sélectionné."; return }
             val r = Resultat(
                 idCanonique = g.idCanonique, idClub = g.idClub, modele = g.modele,
-                mode = mode, lestHg = g.lestHg, annee = g.annee, lecture = null, hsVisuel = true,
-                detailHs = detail,
+                mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
+                lecture = null, hsVisuel = true, detailHs = detail,
                 flottaEvalueeN = null, deltaN = null,
                 verdict = "HS", horodatage = store.maintenant(),
+                flottaPrecedenteN = g.flottaPrecedenteN,
             )
             resultats = (resultats.filter { it.idCanonique != r.idCanonique } + r).toMutableList()
             store.enregistrerResultats(resultats)
@@ -193,7 +214,7 @@ class MainActivity : ComponentActivity() {
             if (uri != null) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)!!.use { os ->
-                        os.write(store.exportCsv(resultats).toByteArray(Charsets.UTF_8))
+                        os.write(store.exportCsv(resultats, gilets).toByteArray(Charsets.UTF_8))
                     }
                     message = "Export CSV écrit (${resultats.size} lignes)."
                 }.onFailure { message = "Export échoué : ${it.message}" }
@@ -317,7 +338,10 @@ setPrompt("Visez le code-barres du gilet")
                     )
                 }
 
-                SelecteurMode(mode) { mode = it; store.enregistrerMode(it); verdictAffiche = null }
+                Text(
+                    "BANC POULIE · flottabilité = (lecture − tare) × 9,8",
+                    color = ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
 
                 selection?.let { g ->
                     CarteGilet(
@@ -326,7 +350,29 @@ setPrompt("Visez le code-barres du gilet")
                     )
                 }
 
-                ChampLecture(lecture, { lecture = it }, pesageFocus)
+                ChampLecture(
+                    valeur = lecture,
+                    onChange = { lecture = it },
+                    unite = uniteLecture,
+                    focusRequester = pesageFocus,
+                )
+                // -1 sert uniquement de sentinelle d'affichage pour une saisie invalide.
+                val tareAffichee = tareSaisie.replace(',', '.').toDoubleOrNull() ?: -1.0
+                val tareInvalide = tareAffichee < 0.0
+                Text(
+                    when {
+                        tareInvalide -> "Tare invalide — corrige-la dans ☰ MENU"
+                        tareAffichee > 0.0 ->
+                            "Tare déduite : ${tareAffichee.toString().replace('.', ',')} kg"
+                        else -> "Tare : 0 kg · la lecture saisie est déjà nette"
+                    },
+                    color = when {
+                        tareInvalide -> HS_TEXTE
+                        tareAffichee > 0.0 -> ACCENT
+                        else -> TEXTE_ATTENU
+                    },
+                    fontSize = 14.sp,
+                )
 
                 verdictAffiche?.let { r ->
                     val nominale = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaNominaleN
@@ -336,7 +382,8 @@ setPrompt("Visez le code-barres du gilet")
                         val f = r.flottaEvalueeN ?: 0.0
                         val d = r.deltaN ?: 0.0
                         var s = "Flottabilité évaluée : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, d)
-                        val prec = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaPrecedenteN
+                        val prec = r.flottaPrecedenteN
+                            ?: gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaPrecedenteN
                         if (prec != null) s += " — N-1 : %.1f N (Δ %+.1f N)".format(prec, f - prec)
                         s
                     }
@@ -633,6 +680,23 @@ setPrompt("Visez le code-barres du gilet neuf")
                         crashText = ""
                     }, texteCouleur = TEXTE_ATTENU)
                 }
+
+                ParametresMesure(
+                    tare = tareSaisie,
+                    onTareChange = { s ->
+                        tareSaisie = s
+                        val t = s.replace(',', '.').toDoubleOrNull()
+                        if (t != null && t >= 0.0) store.enregistrerTareKg(t)
+                        verdictAffiche = null
+                    },
+                    unite = uniteLecture,
+                    onUniteChange = {
+                        uniteLecture = it
+                        store.enregistrerUniteLecture(it)
+                        lecture = "" // évite de réinterpréter une ancienne valeur dans une autre unité
+                        verdictAffiche = null
+                    },
+                )
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BoutonGeant("IMPORTER\nFEUILLE CSV", { // Filtre « */* » : sur Android 16, un filtre MIME text/csv grise les fichiers

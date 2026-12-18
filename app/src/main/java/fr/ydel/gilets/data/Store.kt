@@ -46,6 +46,8 @@ class Store(context: Context) {
                 deltaN = if (o.isNull("deltaN")) null else o.getDouble("deltaN"),
                 verdict = o.getString("verdict"),
                 horodatage = o.getString("horodatage"),
+                flottaPrecedenteN = if (o.has("flottaPrecedenteN") && !o.isNull("flottaPrecedenteN"))
+                    o.getDouble("flottaPrecedenteN") else null,
             )
         }.toMutableList()
     }
@@ -67,6 +69,7 @@ class Store(context: Context) {
                 put("deltaN", r.deltaN ?: JSONObject.NULL)
                 put("verdict", r.verdict)
                 put("horodatage", r.horodatage)
+                put("flottaPrecedenteN", r.flottaPrecedenteN ?: JSONObject.NULL)
             })
         }
         fichierResultats.writeText(arr.toString())
@@ -82,6 +85,30 @@ class Store(context: Context) {
     fun lireMode(): String = prefs.getString("mode", Protocole.MODE_POULIE) ?: Protocole.MODE_POULIE
 
     fun enregistrerMode(mode: String) { prefs.edit().putString("mode", mode).apply() }
+
+    // ---- Réglages de mesure (v2.2) : défauts = comportement des tests du 18/12 ----
+
+    /** Tare en kg. 0 par défaut : les lectures déjà nettes ne sont pas modifiées. */
+    fun lireTareKg(): Double =
+        prefs.getString("tareKg", "0.0")?.toDoubleOrNull()?.takeIf { it >= 0.0 } ?: 0.0
+
+    fun enregistrerTareKg(tareKg: Double) {
+        require(tareKg >= 0.0) { "tare négative" }
+        prefs.edit().putString("tareKg", tareKg.toString()).apply()
+    }
+
+    /** Unité de saisie : kg par défaut, ou dixièmes de kg (×100 g). */
+    fun lireUniteLecture(): String =
+        prefs.getString("uniteLecture", Protocole.UNITE_KG)
+            ?.takeIf { it == Protocole.UNITE_KG || it == Protocole.UNITE_DIXIEMES_KG }
+            ?: Protocole.UNITE_KG
+
+    fun enregistrerUniteLecture(unite: String) {
+        require(unite == Protocole.UNITE_KG || unite == Protocole.UNITE_DIXIEMES_KG) {
+            "unité inconnue: $unite"
+        }
+        prefs.edit().putString("uniteLecture", unite).apply()
+    }
 
     // ---- Nouveaux gilets (page ➕ NOUVEAU, décision 13/12/2026) ----
 
@@ -112,12 +139,9 @@ class Store(context: Context) {
         fichierNouveaux.writeText(arr.toString())
     }
 
-    /**
-     * Colonne « Constat » d'un résultat : le verdict, ou « HS — {détail} »
-     * pour un HS visuel (déchirure / clip cassé / norme illisible).
-     */
-    private fun constat(r: Resultat): String =
-        if (r.hsVisuel && r.detailHs.isNotBlank()) "HS — ${r.detailHs}" else r.verdict
+    private fun q(v: String) =
+        if (v.contains(';') || v.contains('"') || v.contains('\n') || v.contains('\r'))
+            "\"${v.replace("\"", "\"\"")}\"" else v
 
     /**
      * Export CSV des NOUVEAUX gilets (séparé des résultats de test,
@@ -128,66 +152,18 @@ class Store(context: Context) {
         val sb = StringBuilder()
         sb.append("Modèle;ID canonique;ID club;Horodatage\n")
         nouveaux.forEach { n ->
-            sb.append(listOf(q(n.modele), n.idCanonique, n.idClub, n.horodatage).joinToString(";")).append('\n')
+            sb.append(listOf(q(n.modele), q(n.idCanonique), q(n.idClub), q(n.horodatage)).joinToString(";")).append('\n')
         }
         return sb.toString()
     }
 
-    /** Cellule « Test » d'un résultat : « - » pour un HS visuel (pas de lecture). */
-    private fun testCell(r: Resultat): String = when {
-        r.hsVisuel -> "-"
-        r.mode == Protocole.MODE_ANCIEN -> r.lecture?.let { (it * 10).toInt().toString() } ?: "-"
-        else -> r.lecture?.let { String.format("%.1f", it) } ?: "-"
-    }
+    /** Export des résultats : délègue au code pur testé en CI. */
+    fun exportCsv(resultats: List<Resultat>, gilets: List<Gilet> = emptyList()): String =
+        CsvExport.exportCsv(resultats, gilets)
 
-    private fun q(v: String) =
-        if (v.contains(';') || v.contains('"') || v.contains('\n')) "\"${v.replace("\"", "\"\"")}\"" else v
-
-    /**
-     * Export CSV au format exact des campagnes + colonne Horodatage.
-     * Test = « - » pour un HS visuel (non conforme d'office, constat = « HS — détail »).
-     */
-    fun exportCsv(resultats: List<Resultat>): String {
-        val sb = StringBuilder()
-        sb.append(Csv.ENTETE.joinToString(";")).append(";Horodatage\n")
-        resultats.forEach { r ->
-            sb.append(listOf(
-                q(r.modele), r.idCanonique, r.idClub, testCell(r),
-                r.lestHg.toString(),
-                "", // Flotta (N) nominale : reprise à la transcription
-                r.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
-                r.deltaN?.let { String.format("%.1f", it) } ?: "",
-                constat(r), r.annee, r.horodatage,
-            ).joinToString(";")).append('\n')
-        }
-        return sb.toString()
-    }
-
-    /**
-     * Export de la FEUILLE COMPLÈTE (décision 12/12/2026) : la feuille
-     * importée, résultats injectés ligne par ligne (Test, Flotta évaluée,
-     * Δ, Constat, Horodatage) ; les gilets non testés gardent leurs
-     * colonnes vides. L'ordre de la feuille importée est conservé.
-     */
-    fun exportFeuilleComplete(gilets: List<Gilet>, resultats: List<Resultat>): String {
-        val parId = resultats.associateBy { it.idCanonique }
-        val sb = StringBuilder()
-        sb.append(Csv.ENTETE.joinToString(";")).append(";Horodatage\n")
-        gilets.forEach { g ->
-            val r = parId[g.idCanonique]
-            sb.append(listOf(
-                q(g.modele), q(g.idCanonique), q(g.idClub),
-                r?.let { testCell(it) } ?: "",
-                g.lestHg.toString(),
-                if (g.flottaNominaleN > 0) g.flottaNominaleN.toString() else "",
-                r?.flottaEvalueeN?.let { String.format("%.1f", it) } ?: "",
-                r?.deltaN?.let { String.format("%.1f", it) } ?: "",
-                r?.let { constat(it) } ?: "", g.annee,
-                r?.horodatage ?: "",
-            ).joinToString(";")).append('\n')
-        }
-        return sb.toString()
-    }
+    /** Export de la feuille complète : délègue au code pur testé en CI. */
+    fun exportFeuilleComplete(gilets: List<Gilet>, resultats: List<Resultat>): String =
+        CsvExport.exportFeuilleComplete(gilets, resultats)
 }
 
 

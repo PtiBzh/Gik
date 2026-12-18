@@ -11,8 +11,8 @@ android {
         applicationId = "fr.ydel.gilets"   // IMPOSÉ — ne pas changer (cahier des charges)
         minSdk = 26                        // Crosscall Core-Z5 = Android 12 (API 31), marge descendante
         targetSdk = 34
-        versionCode = 12
-        versionName = "2.1"
+        versionCode = 13
+        versionName = "2.2"
     }
 
     // Keystore : le générer et le conserver dès le PREMIER build signé.
@@ -62,6 +62,8 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 

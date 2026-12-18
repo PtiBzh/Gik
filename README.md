@@ -17,15 +17,32 @@ Conforme au cahier des charges « Scope — Application Android native ».
   d'information portée par la couleur seule (symboles ✓/✗ + mots OK/HS).
 - **Keystore à générer et conserver dès le PREMIER build signé.**
 
-## Deux modes de protocole
+## Protocole de mesure
 
-- **Banc poulie** (défaut) : la lecture peson (kg) EST la flottabilité → N = kg × 9,8.
-- **Ancien protocole** : flottabilité = (Lest − Test) × 9,8, Test = lecture en ×100 g.
+- **Banc poulie** (seul protocole proposé depuis la v2.2) : la lecture nette
+  est convertie en kg, la tare est déduite, puis N = kg nets × 9,8.
+- **Ancien protocole** : le code `(Lest − Test) × 9,8` est conservé dans
+  `Protocole` et dans la lecture des anciens résultats, mais son sélecteur est
+  retiré de l'interface en v2.2. Les nouveaux tests sont toujours en mode poulie.
 - Bouton rouge **HS VISUEL** (décision 13/12/2026) : déchirure, clip cassé ou
   norme illisible — **pas** un constat de coule/flotte (ça se lit au peson).
   Un détail est obligatoire à la confirmation (chips + « autre détail ») :
   il est écrit dans Constat sous la forme « HS — {détail} », avec « - » dans
   Test, non conforme d'office.
+
+## Réglages de mesure (v2.2)
+
+Dans **☰ MENU → PARAMÈTRES DE MESURE** :
+
+- **Tare du peson en kg**, persistée localement. Défaut **0 kg** : les lectures
+  déjà nettes, comme les cinq tests du 18/12/2026, gardent le même calcul.
+  Exemple : 8,4 kg affichés avec une tare de 1,3 kg → 7,1 kg nets → 69,58 N.
+- **Unité de saisie** : kilogrammes ou dixièmes de kg (×100 g). Défaut **kg**.
+  Exemples équivalents sans tare : `7,1` en kg et `71` en ×100 g donnent tous
+  deux 69,58 N. Changer d'unité efface la lecture en cours pour éviter une
+  réinterprétation silencieuse.
+- Une lecture nette négative est refusée. La tare active est rappelée sous le
+  champ de saisie.
 
 ## Feuille de campagne
 
@@ -45,18 +62,25 @@ Conforme au cahier des charges « Scope — Application Android native ».
 - Stockage local (équivalent localStorage) : `filesDir/resultats.json`.
 - Un gilet re-testé remplace sa ligne précédente.
 - **EXPORTER RÉSULTATS CSV** : le format exact des campagnes + colonne
-  Horodatage, uniquement les gilets testés.
+  Horodatage, uniquement les gilets testés. Depuis la v2.2, chaque ligne a
+  bien **12 champs** : `Flotta N-1` en 11e position et `Horodatage` en 12e.
+  Le N-1 des résultats enregistrés avant la v2.2 est retrouvé dans la feuille
+  importée quand il y est encore présent.
 - **EXPORTER LA FEUILLE COMPLÈTE** (v1.1) : la feuille importée avec les
   résultats injectés ligne par ligne ; les gilets non testés gardent leurs
   colonnes vides. C'est le fichier à réinjecter dans le suivi de campagne.
+- Colonne `Test (Visu ou ×100g)` normalisée en v2.2 : la lecture interne en kg
+  nets est exportée en **×100 g** dans les deux protocoles (`7,1 kg` → `71`),
+  avec arrondi à l'entier le plus proche. Les nombres CSV utilisent toujours
+  le point décimal, quelle que soit la langue d'Android.
 
 ## Navigation (v1.2 → v1.4, 13/12/2026)
 
 - Trois pages, onglets en haut : **SAISIE** (test au bac), **➕ NOUVEAU**
   (gilets neufs) et **☰ MENU**.
-- Sur ☰ MENU : IMPORTER FEUILLE CSV, EXPORTER RÉSULTATS CSV, EXPORTER LA
-  FEUILLE COMPLÈTE, EXPORTER NOUVEAUX GILETS CSV, RÉINITIALISER LES
-  RÉSULTATS, rapport de crash. Hors de la page de saisie car le clavier
+- Sur ☰ MENU : PARAMÈTRES DE MESURE (v2.2), IMPORTER FEUILLE CSV, EXPORTER
+  RÉSULTATS CSV, EXPORTER LA FEUILLE COMPLÈTE, EXPORTER NOUVEAUX GILETS CSV,
+  RÉINITIALISER LES RÉSULTATS, rapport de crash. Hors de la page de saisie car le clavier
   logiciel masquait les boutons en bas de l'écran de saisie.
 - `windowSoftInputMode="adjustResize"` (v1.4) : en saisie, le clavier fait
   remonter la page au lieu de masquer la moitié de l'écran.
@@ -117,8 +141,10 @@ stable, les mises à jour s'installent par-dessus la version précédente.
 ## Compilation par GitHub (GitHub Actions)
 
 À chaque push sur `main` (ou déclenchement manuel dans l'onglet **Actions**),
-`.github/workflows/build-apk.yml` compile le projet sur une machine GitHub et
-publie l'APK en **artefact téléchargeable** (30 jours de rétention) :
+`.github/workflows/build_apk.yml` compile le projet sur une machine GitHub et
+publie l'APK en **artefact téléchargeable** (30 jours de rétention). Depuis la
+v2.2, la CI exécute d'abord `testDebugUnitTest` (calculs, tare, unités et
+positions des 12 colonnes CSV), puis compile l'APK :
 
 - **apk-debug** : toujours produit, installable directement — aucun réglage.
 - **apk-release** : signé, uniquement si les secrets du dépôt sont définis.
@@ -140,6 +166,13 @@ Distribution Play Store / F-Droid : possible plus tard, pas pour l'hiver.
 
 ## Historique des versions
 
+- **18/12/2026 — v2.2 (versionCode 13)** : correction des deux exports CSV (12
+  colonnes, N-1 puis Horodatage aux bonnes positions), `Test` normalisé en
+  ×100 g et nombres indépendants de la locale. Nouveaux réglages persistants
+  dans ☰ MENU : tare en kg (défaut 0) et saisie en kg ou dixièmes de kg
+  (défaut kg). L'**ANCIEN BANC** est retiré de l'interface ; son code est
+  conservé et les nouveaux tests sont forcés en **BANC POULIE**. Tests
+  unitaires JUnit ajoutés et exécutés par la CI avant le build APK.
 - **17/12/2026 (Yann) — différence avec l'année précédente** : la feuille Stagadon ajoute « Flotta N-1 (N) » en 11e colonne (flottabilité mesurée de la dernière campagne connue, stockée en base Stagadon — migration 0034). Gik l'affiche sur la carte gilet (« Flottabilité année précédente : 73,5 N ») et le bandeau verdict ajoute « N-1 : 73,5 N (Δ +2,1 N) ». Rétrocompatible : une feuille sans cette colonne n'affiche rien. v2.1 (versionCode 12).
 - **16/12/2026 (Yann) — colonne « Année »** : la feuille campagne Stagadon ajoute « Année » en 10e colonne (après Constat, extraite de la source d'entrée) ; Gik l'affiche sur la carte gilet à côté de la flottabilité nominale (« Flottabilité nominale : 50 N · Année 2025 · Lest : 110 »).
 - **16/12/2026 (Yann) — ergonomie page SAISIE** : formulaire de test en zone fixe en haut (scan, banc, pesée, verdict, HS, VALIDER), liste **RESTANTS repliée** derrière « RESTANTS (n) » en bas (fini le scroll interminable). Onglets en `maxLines=1` (« ➕ NOUVEAU » ne passe plus à la ligne). Bancs : « BANC POULIE » / « ANCIEN BANC » + formule en petit, dernier choix mémorisé. **HS visuel = switch** placé avant le VALIDER (vert) : plus de bouton rouge collé à la validation, le panneau détail (déchirure / clip / norme / autre, obligatoire) se déplie sous le switch. Focus auto + clavier décimal sur la pesée après un SCAN ou un tap dans la liste RESTANTS (jamais pendant la saisie manuelle du n°). **Scan d'un n° inconnu** → bouton « ➕ N° INCONNU — L'AJOUTER » → page ➕ NOUVEAU pré-remplie (tous les modèles proposés + saisie libre), retour auto à la saisie après ajout.

@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.ydel.gilets.data.Protocole
 
 // Palette très contrastée pour l'écran 500 nits du Crosscall Core-Z5.
 // Règle « pas d'info couleur seule » : tout verdict s'accompagne d'un
@@ -117,16 +118,29 @@ fun CarteGilet(
 }
 
 @Composable
-fun ChampLecture(kg: String, onChange: (String) -> Unit, focusRequester: FocusRequester? = null) {
+fun ChampLecture(
+    valeur: String,
+    onChange: (String) -> Unit,
+    unite: String = Protocole.UNITE_KG,
+    focusRequester: FocusRequester? = null,
+) {
+    val dixiemes = unite == Protocole.UNITE_DIXIEMES_KG
     OutlinedTextField(
-        value = kg,
+        value = valeur,
         onValueChange = { s -> onChange(s.filter { it.isDigit() || it == ',' || it == '.' }) },
-        label = { Text("Lecture peson (kg)", color = TEXTE_ATTENU) },
+        label = {
+            Text(
+                if (dixiemes) "Lecture peson (dixièmes de kg / ×100 g)" else "Lecture peson (kg)",
+                color = TEXTE_ATTENU,
+            )
+        },
         singleLine = true,
         textStyle = LocalTextStyle.current.copy(
             color = TEXTE, fontSize = 32.sp, fontWeight = FontWeight.Bold,
         ),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (dixiemes) KeyboardType.Number else KeyboardType.Decimal,
+        ),
         modifier = Modifier.fillMaxWidth().let { m -> if (focusRequester != null) m.focusRequester(focusRequester) else m },
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = ACCENT,
@@ -136,12 +150,67 @@ fun ChampLecture(kg: String, onChange: (String) -> Unit, focusRequester: FocusRe
     )
 }
 
+/** Réglages persistants de la v2.2, regroupés dans ☰ MENU. */
+@Composable
+fun ParametresMesure(
+    tare: String,
+    onTareChange: (String) -> Unit,
+    unite: String,
+    onUniteChange: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(CARTE, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("PARAMÈTRES DE MESURE", color = TEXTE, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        OutlinedTextField(
+            value = tare,
+            onValueChange = { s -> onTareChange(s.filter { it.isDigit() || it == ',' || it == '.' }) },
+            label = { Text("Tare du peson (kg) — 0 si déjà déduite", color = TEXTE_ATTENU) },
+            singleLine = true,
+            textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 22.sp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = ACCENT, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = ACCENT,
+            ),
+        )
+        Text("Unité de la lecture saisie", color = TEXTE_ATTENU, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                Protocole.UNITE_KG to "KILOGRAMMES (kg)",
+                Protocole.UNITE_DIXIEMES_KG to "0,1 kg (×100 g)",
+            ).forEach { (u, label) ->
+                val actif = unite == u
+                Button(
+                    onClick = { onUniteChange(u) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (actif) ACCENT else BG,
+                        contentColor = if (actif) BG else TEXTE,
+                    ),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+            }
+        }
+        Text(
+            "La tare est soustraite de la lecture avant le calcul poulie. " +
+                "L’ancien banc reste dans le code mais n’est plus proposé.",
+            color = TEXTE_ATTENU, fontSize = 13.sp,
+        )
+    }
+}
+
+// Conservé pour une réactivation ultérieure : la v2.2 ne l'affiche plus.
 @Composable
 fun SelecteurMode(mode: String, onChoix: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(
-            "poulie" to ("BANC POULIE" to "lecture = flottabilité"),
-            "ancien" to ("ANCIEN BANC" to "(Lest − Test) × 9,8)"),
+            "poulie" to ("BANC POULIE" to "lecture nette = flottabilité"),
+            "ancien" to ("ANCIEN BANC" to "(Lest − Test) × 9,8"),
         ).forEach { (m, textes) ->
             val (libelle, sousTitre) = textes
             val actif = mode == m
