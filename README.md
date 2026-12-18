@@ -188,6 +188,13 @@ one-shot rendue tolérante (`cameraInstance` puis `cameraManager`, puis
 `getCamera()` ou champ `camera`), dump des noms de champs réels au premier
 init. Tick 1,5 s + tap conservés en complément.
 
+## v2.3.5 (18/12/2026) — correctif compilation
+
+La v2.3.4 cassait la CI (Kotlin) : dans `champs()`, la var de classe `c`
+était capturée par la lambda `forEach` alors que Kotlin refuse le smart-cast
+d'une var capturée par une fermeture (`c.simpleName`). Corrigé en copiant la
+classe courante dans un `val` local avant la lambda.
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).

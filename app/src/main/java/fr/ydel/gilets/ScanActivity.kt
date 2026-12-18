@@ -45,11 +45,12 @@ class ScanActivity : CaptureActivity() {
     }
 
     private fun champs(o: Any): String {
-        var c: Class<*>? = o.javaClass
         val noms = mutableListOf<String>()
+        var c: Class<*>? = o.javaClass
         while (c != null && noms.size < 12) {
-            c.declaredFields.forEach { noms.add("${c.simpleName}.${it.name}") }
-            c = c.superclass
+            val classe = c!!
+            classe.declaredFields.forEach { noms.add("${classe.simpleName}.${it.name}") }
+            c = classe.superclass
         }
         return noms.joinToString(", ")
     }
