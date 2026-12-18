@@ -19,19 +19,23 @@ import java.util.Locale
 
 /**
  * Scan avec focus forcé (15/12/2026, Core-X7).
- * v2.3.3 (18/12/2026) : le focus « ne bougeait pas » même au tap — le
- * forcerFocus() échouait silencieusement (réflexion ou autofocus ignoré,
- * exceptions invisibles dans le logcat). Instrumentation : chaque étape est
- * journalisée dans focus-log.txt (exportable depuis ☰ MENU), le callback AF
- * donne le RÉSULTAT du driver (ok=true/false), et le tap passe par
- * dispatchTouchEvent (le listener de la vue peut être consommé par la lib).
- * v2.3.2 : one-shot 1,5 s + cancelAutoFocus + tap.
- * v1.9 : focusMode CONTINUOUS + autoFocus() one-shot via réflexion.
+ * v2.3.4 (18/12/2026) : le journal a révélé « champ cameraManager introuvable »
+ * à chaque tick — la réflexion visait un champ qui n'existe pas dans la hiérarchie
+ * de BarcodeView : le focus forcé n'a JAMAIS fonctionné (v1.9 → v2.3.3), seul le
+ * mode continu du driver tentait quelque chose. Corrections :
+ *  1. AutoFocusManager de la lib activé (isAutoFocusEnabled=true) : chemin
+ *     natif interne, sans réflexion, éprouvé sur tous les appareils.
+ *  2. Réflexion du one-shot rendue tolérante : cherche cameraInstance puis
+ *     cameraManager, puis getCamera()/champ camera, avec dump des noms de
+ *     champs réels au premier init pour vérification.
+ *  3. Dump de diagnostic conservé dans focus-log.txt.
+ * v2.3.3 : journalisation détaillée + tap via dispatchTouchEvent.
  * v1.8 : choix de la caméra arrière via Camera2 sans l'ouvrir.
  */
 class ScanActivity : CaptureActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var decorated: DecoratedBarcodeView? = null
+    private var dumpFait = false
 
     /** Journal partagé avec le FOCUS DEBUG de la saisie (même fichier exportable). */
     private fun log(s: String) {
@@ -40,26 +44,67 @@ class ScanActivity : CaptureActivity() {
         Log.w("GikScan", s)
     }
 
-    /** One-shot AF via l'ancienne API Camera1 de la lib (réflexion), journalisé. */
+    private fun champs(o: Any): String {
+        var c: Class<*>? = o.javaClass
+        val noms = mutableListOf<String>()
+        while (c != null && noms.size < 12) {
+            c.declaredFields.forEach { noms.add("${c.simpleName}.${it.name}") }
+            c = c.superclass
+        }
+        return noms.joinToString(", ")
+    }
+
+    /** One-shot AF via réflexion tolérante, journalisée. */
     private fun forcerFocus(raison: String) {
         try {
             val bv = decorated?.barcodeView ?: run { log("$raison: pas de barcodeView"); return }
-            var c: Class<*>? = bv.javaClass
-            var f: Field? = null
-            while (c != null && f == null) {
-                try { f = c.getDeclaredField("cameraManager") } catch (e: NoSuchFieldException) { c = c.superclass }
+            if (!dumpFait) {
+                dumpFait = true
+                log("dump champs vue: ${champs(bv).take(400)}")
             }
-            if (f == null) { log("$raison: champ cameraManager introuvable"); return }
-            f.isAccessible = true
-            val cm = f.get(bv) ?: run { log("$raison: cameraManager null"); return }
-            val cam = cm.javaClass.getMethod("getCamera").invoke(cm) as? Camera
-                ?: run { log("$raison: getCamera() null (caméra fermée ?)"); return }
-            val mode = runCatching { cam.parameters?.focusMode }.getOrNull()
-            runCatching { cam.cancelAutoFocus() }
-            cam.autoFocus { ok, _ ->
+            // Chercher le holder caméra : cameraInstance (nom réel dans la lib)
+            // puis cameraManager (ancien nom), en remontant la hiérarchie.
+            var holder: Any? = null
+            var chemin = ""
+            for (nom in listOf("cameraInstance", "cameraManager")) {
+                var c: Class<*>? = bv.javaClass
+                var f: Field? = null
+                while (c != null && f == null) {
+                    try { f = c.getDeclaredField(nom) } catch (e: NoSuchFieldException) { c = c.superclass }
+                }
+                if (f != null) {
+                    f.isAccessible = true
+                    holder = f.get(bv)
+                    chemin = nom
+                    break
+                }
+            }
+            if (holder == null) { log("$raison: ni cameraInstance ni cameraManager"); return }
+            // Obtenir l'objet Camera : méthode getCamera() ou champ camera.
+            var cam: Camera? = null
+            for (m in holder.javaClass.methods) {
+                if (m.name == "getCamera" && m.parameterCount == 0) {
+                    runCatching { cam = m.invoke(holder) as? Camera }
+                    if (cam != null) break
+                }
+            }
+            if (cam == null) {
+                var c: Class<*>? = holder.javaClass
+                while (c != null && cam == null) {
+                    try {
+                        val f = c.getDeclaredField("camera")
+                        f.isAccessible = true
+                        cam = f.get(holder) as? Camera
+                    } catch (e: Exception) { c = c.superclass }
+                }
+            }
+            if (cam == null) { log("$raison: $chemin trouvé mais pas de Camera (fermée ?)"); return }
+            val mode = runCatching { cam!!.parameters?.focusMode }.getOrNull()
+            runCatching { cam!!.cancelAutoFocus() }
+            cam!!.autoFocus { ok, _ ->
                 log("$raison: résultat AF ok=$ok (mode=$mode)")
             }
-            log("$raison: autoFocus demandé (mode=$mode)")
+            log("$raison: autoFocus demandé via $chemin (mode=$mode)")
         } catch (e: Exception) {
             log("$raison: EXC ${e.javaClass.simpleName}: ${e.message}")
         }
@@ -76,7 +121,9 @@ class ScanActivity : CaptureActivity() {
         val v = super.initializeContent()
         decorated = v
         val cs = CameraSettings()
-        cs.isAutoFocusEnabled = false  // l'AutoFocusManager lib reste coupé : c'est le handler qui pilote
+        // v2.3.4 : AutoFocusManager de la lib RÉACTIVÉ — la réflexion maison
+        // n'a jamais marché (mauvais nom de champ), on revient au chemin natif.
+        cs.isAutoFocusEnabled = true
         cs.focusMode = CameraSettings.FocusMode.CONTINUOUS
         var bestId = -1
         var bestScore = -1
@@ -95,7 +142,7 @@ class ScanActivity : CaptureActivity() {
         }
         if (bestScore >= 1 && bestId >= 0) cs.requestedCameraId = bestId
         v.cameraSettings = cs
-        log("init: cameraId=$bestId score=$bestScore")
+        log("init: cameraId=$bestId score=$bestScore autoFocusLib=ON")
         return v
     }
 

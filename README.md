@@ -177,6 +177,17 @@ vue, de la caméra, mode focus réel du driver, résultat du callback AF
 `getCamera() null`, le driver refuse l'AF one-shot → bascule prévue en
 `focusMode = AUTO` + `isAutoFocusEnabled = true` (AutoFocusManager de la lib).
 
+## v2.3.4 (18/12/2026) — cause racine trouvée : réflexion cassée
+
+Le journal v2.3.3 a montré « champ cameraManager introuvable » à chaque tick :
+la réflexion visait un champ absent de la hiérarchie de `BarcodeView` (la lib
+utilise `cameraInstance`). Le focus forcé n'a **jamais fonctionné** depuis la
+v1.9. Corrections : AutoFocusManager de la lib réactivé
+(`isAutoFocusEnabled=true`, chemin natif sans réflexion), réflexion du
+one-shot rendue tolérante (`cameraInstance` puis `cameraManager`, puis
+`getCamera()` ou champ `camera`), dump des noms de champs réels au premier
+init. Tick 1,5 s + tap conservés en complément.
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).
