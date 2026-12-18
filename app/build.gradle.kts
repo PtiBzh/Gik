@@ -11,8 +11,8 @@ android {
         applicationId = "fr.ydel.gilets"   // IMPOSÉ — ne pas changer (cahier des charges)
         minSdk = 26                        // Crosscall Core-Z5 = Android 12 (API 31), marge descendante
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.3.2"
+        versionCode = 17
+        versionName = "2.3.3"
     }
 
     // Keystore : le générer et le conserver dès le PREMIER build signé.

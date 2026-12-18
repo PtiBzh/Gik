@@ -166,6 +166,17 @@ one-shot toutes les 1,5 s (départ 400 ms), `cancelAutoFocus()` avant chaque
 demande, callback non null, et **tap sur l'écran pour refocaliser** à la
 demande (rappel dans le toast du scan).
 
+## v2.3.3 (18/12/2026) — instrumentation autofocus caméra
+
+Le focus caméra « ne bougeait pas » même au tap : le `forcerFocus()` échouait
+silencieusement. Chaque étape est maintenant journalisée dans `focus-log.txt`
+(même fichier que le FOCUS DEBUG, exportable depuis ☰ MENU) : présence de la
+vue, de la caméra, mode focus réel du driver, résultat du callback AF
+(`ok=true/false`), exceptions. Le tap passe par `dispatchTouchEvent`
+(intraversable par la lib). Si les logs montrent `ok=false` en boucle ou
+`getCamera() null`, le driver refuse l'AF one-shot → bascule prévue en
+`focusMode = AUTO` + `isAutoFocusEnabled = true` (AutoFocusManager de la lib).
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).
