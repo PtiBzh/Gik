@@ -100,6 +100,15 @@ class MainActivity : ComponentActivity() {
         var listeOuverte by remember { mutableStateOf(false) } // RESTANTS repliée (16/12/2026)
         val pesageFocus = remember { FocusRequester() }
         var focusPesage by remember { mutableStateOf(0) } // incrémenté au scan/tap liste -> focus pesée (16/12)
+        // v2.3e (18/12) : journal de diagnostic focus, affiché sur la page
+        // SAISIE — temporaire, à retirer quand l'autofocus sera fiable.
+        var journalFocus by remember { mutableStateOf(listOf<String>()) }
+        var pesageFocalise by remember { mutableStateOf(false) }
+        fun jf(s: String) {
+            val l = store.maintenant() + " " + s
+            journalFocus = (journalFocus + l).takeLast(40)
+            runCatching { File(filesDir, "focus-log.txt").appendText(l + "\n") }
+        }
         var hsDetail by remember { mutableStateOf("") }
         var hsAutre by remember { mutableStateOf("") }
         var crashText by remember {
@@ -173,6 +182,7 @@ class MainActivity : ComponentActivity() {
         // ---- Launchers ----
         val scan = rememberLauncherForActivityResult(ScanContract()) { resultat ->
             resultat.contents?.let { code ->
+                jf("scan reçu: $code")
                 if (scanCible == "nouveau") {
                     nouveauId = code // scan sur la page ➕ NOUVEAU : remplit l'ID canonique
                 } else {
@@ -252,16 +262,19 @@ class MainActivity : ComponentActivity() {
         val vue = LocalView.current
         LaunchedEffect(focusPesage) {
             if (focusPesage > 0) {
+                jf("FP$focusPesage — début, fenêtre=${vue.hasWindowFocus()}")
                 var essais = 0
                 while (!vue.hasWindowFocus() && essais < 20) { delay(50); essais++ }
+                jf("FP$focusPesage — fenêtre OK après ${essais * 50}ms (essais=$essais)")
                 runCatching { pesageFocus.requestFocus() }
+                    .onFailure { jf("FP$focusPesage — requestFocus EXC: ${it.message}") }
                 clavier?.show()
-                // Ceinture et bretelles : au retour de ZXing le premier
-                // requestFocus() peut tomber juste avant le regroupement
-                // du focus fenêtre — on redemande une fois.
                 delay(150)
                 runCatching { pesageFocus.requestFocus() }
+                    .onFailure { jf("FP$focusPesage — requestFocus(2) EXC: ${it.message}") }
                 clavier?.show()
+                delay(100)
+                jf("FP$focusPesage — fin, champFocalisé=$pesageFocalise")
             }
         }
 
@@ -369,6 +382,11 @@ setPrompt("Visez le code-barres du gilet")
                     onChange = { lecture = it },
                     unite = uniteLecture,
                     focusRequester = pesageFocus,
+                    onFocusChanged = { f ->
+                        val avant = pesageFocalise
+                        pesageFocalise = f
+                        if (f != avant) jf("champ focus=$f (onFocusChanged)")
+                    },
                 )
                 // -1 sert uniquement de sentinelle d'affichage pour une saisie invalide.
                 val tareAffichee = tareSaisie.replace(',', '.').toDoubleOrNull() ?: -1.0
@@ -387,6 +405,14 @@ setPrompt("Visez le code-barres du gilet")
                     },
                     fontSize = 14.sp,
                 )
+
+                // v2.3e : journal de diagnostic autofocus (temporaire).
+                if (journalFocus.isNotEmpty()) {
+                    Text(
+                        "FOCUS DEBUG:\n" + journalFocus.takeLast(6).joinToString("\n"),
+                        color = TEXTE_ATTENU, fontSize = 11.sp,
+                    )
+                }
 
                 verdictAffiche?.let { r ->
                     val nominale = gilets.firstOrNull { it.idCanonique == r.idCanonique }?.flottaNominaleN
@@ -510,6 +536,7 @@ setPrompt("Visez le code-barres du gilet")
                                                 verdictAffiche = null
                                                 groupeOuvert = null
                                                 focusPesage++ // tap liste -> focus sur la pesée
+                                                jf("tap RESTANTS: ${g.idCanonique}")
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = BG, contentColor = ACCENT),
                                             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),

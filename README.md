@@ -149,6 +149,14 @@ Dans **☰ MENU → PARAMÈTRES DE MESURE** :
   Compose ui 1.6 (BOM 2024.06) — corrigé seulement en 1.7 — la coroutine
   restait suspendue si la valeur lue valait `false` au retour de ZXing.
 
+## v2.3.1 (18/12/2026) — diagnostic autofocus
+
+Instrumentation temporaire (à retirer une fois le problème réglé) : chaque
+étape de l'autofocus est journalisée et affichée sur la page SAISIE
+(« FOCUS DEBUG », 6 dernières lignes) — scan reçu, focus fenêtre et délai,
+`requestFocus()`, état réel du champ via `onFocusChanged`, clavier. Le journal
+complet est aussi écrit dans `filesDir/focus-log.txt`.
+
 ## Build
 
 1. Ouvrir le dossier dans **Android Studio** (Koala ou plus récent).
