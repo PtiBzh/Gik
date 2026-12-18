@@ -237,6 +237,20 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { message = "Export échoué : ${it.message}" }
             }
         }
+        // v2.3.1 : export du journal de diagnostic focus (temporaire).
+        val exportLogFocus = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/plain")
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    val texte = File(filesDir, "focus-log.txt").readText()
+                    context.contentResolver.openOutputStream(uri)!!.use { os ->
+                        os.write(texte.toByteArray(Charsets.UTF_8))
+                    }
+                    message = "Journal focus exporté (${texte.count { it == '\n' }} lignes)."
+                }.onFailure { message = "Export log échoué : ${it.message}" }
+            }
+        }
         val exportNouveaux = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("text/csv")
         ) { uri ->
@@ -906,6 +920,12 @@ setPrompt("Visez le code-barres du gilet neuf")
                     "VOIR LE TEST EN COURS\n(${resultats.size}/${gilets.size} testés)",
                     { page = "test" },
                     fond = ACCENT, texteCouleur = BG,
+                )
+                // v2.3.1 : export du journal de diagnostic focus (temporaire).
+                BoutonGeant(
+                    "EXPORTER LE JOURNAL FOCUS\n(pour diagnostic Vibe)",
+                    { exportLogFocus.launch("focus-log.txt") },
+                    texteCouleur = TEXTE_ATTENU,
                 )
                 BoutonGeant(
                     "RÉINITIALISER LES RÉSULTATS",
