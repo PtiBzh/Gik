@@ -140,11 +140,13 @@ Dans **☰ MENU → PARAMÈTRES DE MESURE** :
   l'étiquette à saisir (50/70/100 N). Fini le 50 N fictif pour un modèle
   inconnu, qui produisait des verdicts OK sans valeur. Le champ n'est pas
   effacé après un ajout (saisie en série d'un même modèle).
-- **Autofocus pesée fiabilisé** : au lieu d'un délai fixe, la demande de focus
-  est vérifiée via `onFocusChanged` et réessayée jusqu'à 6 fois (~150 ms
-  d'intervalle), puis le clavier est affiché. Cause de l'échec aléatoire :
-  le retour du scanner ZXing fait perdre le focus fenêtre à Android, et un
-  `requestFocus()` au mauvais moment est silencieusement ignoré.
+- **Autofocus pesée fiabilisé** : la boucle de réessais (race condition — si le
+  champ avait déjà le focus, `onFocusChanged` ne se redéclenche pas et le
+  clavier n'était jamais affiché) est remplacée par l'attente du **vrai focus
+  fenêtre** via `LocalWindowInfo` + `snapshotFlow` (`first { isWindowFocused }`),
+  puis 50 ms, puis `requestFocus()` + `clavier.show()`. Tant que la fenêtre
+  n'a pas récupéré le focus après ZXing, tout `requestFocus()` est ignoré
+  par Android — c'est la cause de l'échec aléatoire.
 
 ## Build
 

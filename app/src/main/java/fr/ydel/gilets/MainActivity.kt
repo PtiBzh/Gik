@@ -27,9 +27,11 @@ import fr.ydel.gilets.data.*
 import fr.ydel.gilets.ui.*
 import android.util.Log
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * Test gilets CNPA — saisie au bac. Portage Kotlin natif de la web app.
@@ -239,22 +241,27 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // v2.3b : plus de délai aveugle — on demande le focus, on VÉRIFIE via
-        // onFocusChanged qu'il est pris, sinon on réessaie (jusqu'à 6 fois,
-        // ~150 ms d'intervalle). Le retour du scanner ZXing fait perdre le
-        // focus fenêtre à Android, d'où l'échec aléatoire de requestFocus().
+        // v2.3c (18/12) : la boucle de réessais était une race condition —
+        // si le champ avait déjà le focus avant le scan, onFocusChanged ne
+        // se redéclenche pas et le clavier n'était jamais montré ; et tant
+        // que la fenêtre n'a pas récupéré le focus après ZXing, requestFocus()
+        // est ignoré par le système. On attend donc le VRAI focus fenêtre
+        // (LocalWindowInfo + snapshotFlow), puis on demande et on montre.
         val clavier = LocalSoftwareKeyboardController.current
-        var pesageFocalise by remember { mutableStateOf(false) }
+        val windowInfo = LocalWindowInfo.current
         LaunchedEffect(focusPesage) {
             if (focusPesage > 0) {
-                pesageFocalise = false
-                var tentative = 0
-                while (!pesageFocalise && tentative < 6) {
-                    if (tentative > 0) delay(150)
-                    runCatching { pesageFocus.requestFocus() }
-                    tentative++
-                }
-                if (pesageFocalise) clavier?.show()
+                // 1. Attendre que la fenêtre Android ait vraiment récupéré le
+                //    focus (retour de l'activité scanner ZXing = quelques dizaines de ms).
+                snapshotFlow { windowInfo.isWindowFocused }
+                    .first { isFocused -> isFocused }
+                // 2. Laisser le pipeline de vue s'attacher.
+                delay(50)
+                // 3. Demander le focus et forcer le clavier — show() est
+                //    indispensable si le champ garde le focus en mémoire
+                //    Compose alors que le clavier était fermé.
+                runCatching { pesageFocus.requestFocus() }
+                clavier?.show()
             }
         }
 
@@ -362,7 +369,6 @@ setPrompt("Visez le code-barres du gilet")
                     onChange = { lecture = it },
                     unite = uniteLecture,
                     focusRequester = pesageFocus,
-                    onFocusChanged = { f -> pesageFocalise = f },
                 )
                 // -1 sert uniquement de sentinelle d'affichage pour une saisie invalide.
                 val tareAffichee = tareSaisie.replace(',', '.').toDoubleOrNull() ?: -1.0
