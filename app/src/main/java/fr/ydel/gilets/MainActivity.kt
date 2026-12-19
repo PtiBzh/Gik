@@ -369,11 +369,21 @@ class MainActivity : ComponentActivity() {
                             scanCible = "recherche"
                             scan.launch(
                                 ScanOptions().apply {
-                                    setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
+                                    // v2.3.5 : ALL_CODE_TYPES testait ~17 familles à
+                                    // chaque frame (CPU, faux négatifs). Les étiquettes
+                                    // des gilets sont du 1D textile + parfois QR.
+                                    setDesiredBarcodeFormats(
+                                        ScanOptions.CODE_128,
+                                        ScanOptions.CODE_39,
+                                        ScanOptions.EAN_13,
+                                        ScanOptions.QR_CODE
+                                    )
                                     setCaptureActivity(ScanActivity::class.java)
-setPrompt("Visez le code-barres du gilet")
+                                    setPrompt("Étiquette à plat, code horizontal dans le cadre")
                                     setBeepEnabled(true)
-                                    setOrientationLocked(true)
+                                    // v2.3.5 : portrait verrouillé -> l'utilisateur peut
+                                    // passer en paysage pour élargir le cadre 1D.
+                                    setOrientationLocked(false)
                                 }
                             )
                         },
@@ -771,11 +781,17 @@ setPrompt("Visez le code-barres du gilet")
                                 scanCible = "nouveau"
                                 scan.launch(
                                     ScanOptions().apply {
-                                        setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
+                                        // v2.3.5 : mêmes formats restreints que le scan recherche.
+                                        setDesiredBarcodeFormats(
+                                            ScanOptions.CODE_128,
+                                            ScanOptions.CODE_39,
+                                            ScanOptions.EAN_13,
+                                            ScanOptions.QR_CODE
+                                        )
                                         setCaptureActivity(ScanActivity::class.java)
-setPrompt("Visez le code-barres du gilet neuf")
+                                        setPrompt("Étiquette à plat, code horizontal dans le cadre")
                                         setBeepEnabled(true)
-                                        setOrientationLocked(true)
+                                        setOrientationLocked(false)
                                     }
                                 )
                             },

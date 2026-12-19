@@ -164,11 +164,16 @@ object Csv {
      * valeur scannée ; l'ID club (ex. 55-25) matche aussi.
      */
     fun cherche(gilets: List<Gilet>, q: String): Gilet? {
-        val s = q.trim()
+        // v2.3.5 : les codes scannés peuvent traîner des caractères parasites
+        // invisibles (\r, \n, tab, espaces internes — étiquettes Silh/Spinlock).
+        // On nettoie avant toute comparaison, sinon « Code non reconnu » sur un
+        // scan pourtant juste.
+        val s = q.trim().filterNot { it == '\r' || it == '\n' || it == '\t' }
         if (s.isEmpty()) return null
         gilets.firstOrNull { it.idCanonique == s || it.idClub == s }?.let { return it }
-        gilets.firstOrNull { it.idCanonique.isNotEmpty() && s.contains(it.idCanonique) }?.let { return it }
-        gilets.firstOrNull { it.idClub.isNotEmpty() && s.contains(it.idClub) }?.let { return it }
+        val sc = s.replace(" ", "")
+        gilets.firstOrNull { it.idCanonique.isNotEmpty() && sc.contains(it.idCanonique) }?.let { return it }
+        gilets.firstOrNull { it.idClub.isNotEmpty() && sc.contains(it.idClub) }?.let { return it }
         // Saisie partielle : préfixe sur ID canonique ou club.
         return gilets.firstOrNull { it.idCanonique.startsWith(s) || it.idClub.startsWith(s) }
     }
