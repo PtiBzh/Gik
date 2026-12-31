@@ -99,8 +99,12 @@ class MainActivity : ComponentActivity() {
         // de modèle, saisie manuelle sinon (étiquette du gilet : 50/70/100 N).
         var nouveauFlotta by remember { mutableStateOf("") }
         var scanCible by remember { mutableStateOf("recherche") } // "recherche" (saisie) ou "nouveau"
-        // Panneau HS visuel (13/12/2026 : déchirure / clip cassé / norme illisible, avec détail)
-        var panneauHs by remember { mutableStateOf(false) }
+        // EIF3 : trois contrôles explicites et motifs codés (31/12/2026).
+        var statutVisuel by remember { mutableStateOf("NOT_RECORDED") }
+        var statutTactile by remember { mutableStateOf("NOT_RECORDED") }
+        var defautsVisuels by remember { mutableStateOf(listOf<String>()) }
+        var defautsTactiles by remember { mutableStateOf(listOf<String>()) }
+        var detailsDefauts by remember { mutableStateOf("") }
         var propositionAjout by remember { mutableStateOf<String?>(null) } // n° scanné inconnu (16/12/2026)
         var listeOuverte by remember { mutableStateOf(false) } // RESTANTS repliée (16/12/2026)
         val pesageFocus = remember { FocusRequester() }
@@ -114,10 +118,17 @@ class MainActivity : ComponentActivity() {
             journalFocus = (journalFocus + l).takeLast(40)
             runCatching { File(filesDir, "focus-log.txt").appendText(l + "\n") }
         }
-        var hsDetail by remember { mutableStateOf("") }
-        var hsAutre by remember { mutableStateOf("") }
         var crashText by remember {
             mutableStateOf(runCatching { File(filesDir, "crash-log.txt").readText() }.getOrDefault(""))
+        }
+
+        LaunchedEffect(selection?.cle) {
+            statutVisuel = "NOT_RECORDED"
+            statutTactile = "NOT_RECORDED"
+            defautsVisuels = emptyList()
+            defautsTactiles = emptyList()
+            detailsDefauts = ""
+            lecture = ""
         }
 
         // Chargement initial : la feuille importée (plus d'asset embarqué,
@@ -131,8 +142,57 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        fun enregistrer(r: Resultat) {
+            resultats = (resultats.filter { it.idCanonique != r.idCanonique } + r).toMutableList()
+            store.enregistrerResultats(resultats)
+            verdictAffiche = r
+            lecture = ""
+        }
+
+        fun motifsLibelles(r: Resultat): String =
+            (r.defautsVisuels + r.defautsTactiles + r.defautsFlottabilite)
+                .joinToString(", ") { DefautsEIF.libelle(it) }
+
+        /** Valide les trois contrôles EIF3, ou enregistre un HS visuel/tactile. */
         fun valide(g: Gilet?): Boolean {
             if (g == null) { message = "Aucun gilet sélectionné — scanne ou saisis un n°."; return false }
+            if (statutVisuel !in listOf("OK", "HS") || statutTactile !in listOf("OK", "HS")) {
+                message = "Renseigne d'abord le contrôle visuel ET le contrôle tactile."
+                return false
+            }
+            if (statutVisuel == "HS" && defautsVisuels.isEmpty()) {
+                message = "Choisis au moins un motif du HS visuel."
+                return false
+            }
+            if (statutTactile == "HS" && defautsTactiles.isEmpty()) {
+                message = "Choisis au moins un motif du HS tactile."
+                return false
+            }
+            val autres = (defautsVisuels + defautsTactiles).any { it.startsWith("autre_") }
+            if (autres && detailsDefauts.isBlank()) {
+                message = "Précise le défaut dans « Détails des motifs »."
+                return false
+            }
+
+            // Un HS visuel ou tactile suffit : pas de mesure inventée ensuite.
+            if (statutVisuel == "HS" || statutTactile == "HS") {
+                val r = Resultat(
+                    idCanonique = g.cle, idClub = g.idClub, modele = g.modele,
+                    mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
+                    lecture = null, hsVisuel = statutVisuel == "HS",
+                    detailHs = detailsDefauts,
+                    flottaEvalueeN = null, deltaN = null,
+                    verdict = "HS", horodatage = store.maintenant(),
+                    flottaPrecedenteN = g.flottaPrecedenteN,
+                    statutVisuel = statutVisuel, statutTactile = statutTactile,
+                    statutFlottabilite = "NOT_TESTED",
+                    defautsVisuels = defautsVisuels, defautsTactiles = defautsTactiles,
+                    detailsDefauts = detailsDefauts, versionProtocole = Protocole.EIF3,
+                )
+                enregistrer(r)
+                return true
+            }
+
             val valeur = lecture.replace(',', '.').toDoubleOrNull()
             if (valeur == null || valeur < 0.0) {
                 message = "Lecture peson invalide."
@@ -149,39 +209,23 @@ class MainActivity : ComponentActivity() {
                 return false
             }
             val flotta = Protocole.flottabiliteN(Protocole.MODE_POULIE, kgNet, g.lestHg)
-            val verdict = Protocole.verdict(flotta, g.flottaNominaleN)
+            val verdictFlotta = Protocole.verdict(flotta, g.flottaNominaleN)
+            val verdict = Protocole.verdictEif3("OK", "OK", verdictFlotta)
+                ?: run { message = "Contrôles incomplets."; return false }
             val r = Resultat(
                 idCanonique = g.cle, idClub = g.idClub, modele = g.modele,
                 mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
-                lecture = kgNet, hsVisuel = false,
+                lecture = kgNet, hsVisuel = false, detailHs = detailsDefauts,
                 flottaEvalueeN = flotta, deltaN = flotta - g.flottaNominaleN,
                 verdict = verdict, horodatage = store.maintenant(),
                 flottaPrecedenteN = g.flottaPrecedenteN,
+                statutVisuel = "OK", statutTactile = "OK", statutFlottabilite = verdictFlotta,
+                defautsFlottabilite = if (verdictFlotta == "HS")
+                    listOf("flottabilite_insuffisante") else emptyList(),
+                detailsDefauts = detailsDefauts, versionProtocole = Protocole.EIF3,
             )
-            resultats = (resultats.filter { it.idCanonique != r.idCanonique } + r).toMutableList()
-            store.enregistrerResultats(resultats)
-            verdictAffiche = r
-            lecture = ""
+            enregistrer(r)
             return true
-        }
-
-        // HS VISUEL (décision 13/12/2026) : déchirure / clip cassé / norme illisible,
-        // avec détail saisi — PAS un constat de coule/flotte (ça se lit au peson).
-        fun hsVisuel(g: Gilet?, detail: String) {
-            if (g == null) { message = "Aucun gilet sélectionné."; return }
-            val r = Resultat(
-                idCanonique = g.cle, idClub = g.idClub, modele = g.modele,
-                mode = Protocole.MODE_POULIE, lestHg = g.lestHg, annee = g.annee,
-                lecture = null, hsVisuel = true, detailHs = detail,
-                flottaEvalueeN = null, deltaN = null,
-                verdict = "HS", horodatage = store.maintenant(),
-                flottaPrecedenteN = g.flottaPrecedenteN,
-            )
-            resultats = (resultats.filter { it.idCanonique != r.idCanonique } + r).toMutableList()
-            store.enregistrerResultats(resultats)
-            verdictAffiche = r
-            lecture = ""
-            panneauHs = false
         }
 
         // ---- Launchers ----
@@ -457,86 +501,134 @@ class MainActivity : ComponentActivity() {
 
                 verdictAffiche?.let { r ->
                     val nominale = gilets.firstOrNull { it.cle == r.idCanonique }?.flottaNominaleN
-                    val details = if (r.hsVisuel)
-                        "HS visuel${if (r.detailHs.isNotBlank()) " — ${r.detailHs}" else ""} — non conforme d'office (déchirure / clip cassé / norme illisible)."
-                    else {
+                    val details = if (r.versionProtocole >= Protocole.EIF3) {
+                        var texte = "Visuel : ${r.statutVisuel} — Tactile : ${r.statutTactile} — Flottabilité : ${r.statutFlottabilite}"
+                        val motifs = motifsLibelles(r)
+                        if (motifs.isNotBlank()) texte += "\nMotifs : $motifs"
+                        if (r.detailsDefauts.isNotBlank()) texte += "\nDétails : ${r.detailsDefauts}"
+                        r.flottaEvalueeN?.let { f ->
+                            texte += "\nMesure : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, r.deltaN ?: 0.0)
+                        }
+                        texte
+                    } else if (r.hsVisuel) {
+                        "HS visuel${if (r.detailHs.isNotBlank()) " — ${r.detailHs}" else ""} — protocole historique."
+                    } else {
                         val f = r.flottaEvalueeN ?: 0.0
                         val d = r.deltaN ?: 0.0
-                        var s = "Flottabilité évaluée : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, d)
+                        var texte = "Flottabilité évaluée : %.1f N — nominale ${nominale ?: "?"} N — Δ : %+.1f N".format(f, d)
                         val prec = r.flottaPrecedenteN
                             ?: gilets.firstOrNull { it.cle == r.idCanonique }?.flottaPrecedenteN
-                        if (prec != null) s += " — N-1 : %.1f N (Δ %+.1f N)".format(prec, f - prec)
-                        s
+                        if (prec != null) texte += " — N-1 : %.1f N (Δ %+.1f N)".format(prec, f - prec)
+                        texte
                     }
                     BandeauVerdict(r.verdict, details)
                 }
 
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Switch(
-                        checked = panneauHs,
-                        onCheckedChange = { on ->
-                            if (on && selection == null) {
-                                message = "Aucun gilet sélectionné."
-                                return@Switch
-                            }
-                            panneauHs = on
-                            if (on) { hsDetail = ""; hsAutre = "" }
-                        },
-                    )
-                    Text(
-                        "✗ Défaut visuel (HS)",
-                        color = if (panneauHs) HS_TEXTE else TEXTE_ATTENU,
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                Text(
+                    "1 · CONTRÔLE VISUEL — tissu, coutures, fermetures, marquages, date limite",
+                    color = ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { statutVisuel = "OK"; defautsVisuels = emptyList() },
                         modifier = Modifier.weight(1f),
-                    )
-                }
-                if (panneauHs) {
-                    // Panneau HS visuel (13/12/2026) : détail obligatoire.
-                    Text("Détail du HS visuel :", color = HS_TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Déchirure", "Clip cassé", "Norme illisible").forEach { d ->
-                            Button(
-                                onClick = { hsDetail = d; hsAutre = "" },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (hsDetail == d) HS_FOND else CARTE,
-                                    contentColor = if (hsDetail == d) HS_TEXTE else TEXTE,
-                                ),
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            ) { Text(d, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = hsAutre,
-                        onValueChange = { hsAutre = it; if (it.isNotBlank()) hsDetail = "" },
-                        label = { Text("Autre détail…", color = TEXTE_ATTENU) },
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 18.sp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = HS_TEXTE, unfocusedBorderColor = TEXTE_ATTENU, cursorColor = HS_TEXTE,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (statutVisuel == "OK") OK_FOND else CARTE,
+                            contentColor = if (statutVisuel == "OK") OK_TEXTE else TEXTE,
                         ),
-                    )
-                    BoutonGeant(
-                        "✗ CONFIRMER HS VISUEL",
-                        {
-                            val detail = hsDetail.ifBlank { hsAutre.trim() }
-                            if (detail.isBlank()) {
-                                message = "Choisis ou saisis un détail pour le HS visuel."
-                                return@BoutonGeant
-                            }
-                            hsVisuel(selection, detail)
-                        },
-                        fond = HS_FOND, texteCouleur = HS_TEXTE,
-                    )
-                    BoutonGeant("ANNULER", { panneauHs = false }, texteCouleur = TEXTE_ATTENU)
+                    ) { Text("VISUEL OK", fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { statutVisuel = "HS" },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (statutVisuel == "HS") HS_FOND else CARTE,
+                            contentColor = if (statutVisuel == "HS") HS_TEXTE else TEXTE,
+                        ),
+                    ) { Text("HS VISUEL", fontWeight = FontWeight.Bold) }
+                }
+                if (statutVisuel == "HS") {
+                    DefautsEIF.VISUELS.forEach { (code, libelle) ->
+                        val choisi = defautsVisuels.contains(code)
+                        Button(
+                            onClick = {
+                                defautsVisuels = if (choisi) defautsVisuels - code
+                                else defautsVisuels + code
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (choisi) HS_FOND else CARTE,
+                                contentColor = if (choisi) HS_TEXTE else TEXTE,
+                            ),
+                        ) { Text((if (choisi) "☑ " else "☐ ") + libelle, fontSize = 14.sp) }
+                    }
                 }
 
-                BoutonGeant("VALIDER LE TEST", { valide(selection) }, fond = OK_FOND, texteCouleur = OK_TEXTE)
+                Text(
+                    "2 · CONTRÔLE TACTILE — état de la mousse et cloisonnement",
+                    color = ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { statutTactile = "OK"; defautsTactiles = emptyList() },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (statutTactile == "OK") OK_FOND else CARTE,
+                            contentColor = if (statutTactile == "OK") OK_TEXTE else TEXTE,
+                        ),
+                    ) { Text("TACTILE OK", fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { statutTactile = "HS" },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (statutTactile == "HS") HS_FOND else CARTE,
+                            contentColor = if (statutTactile == "HS") HS_TEXTE else TEXTE,
+                        ),
+                    ) { Text("HS TACTILE", fontWeight = FontWeight.Bold) }
+                }
+                if (statutTactile == "HS") {
+                    DefautsEIF.TACTILES.forEach { (code, libelle) ->
+                        val choisi = defautsTactiles.contains(code)
+                        Button(
+                            onClick = {
+                                defautsTactiles = if (choisi) defautsTactiles - code
+                                else defautsTactiles + code
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (choisi) HS_FOND else CARTE,
+                                contentColor = if (choisi) HS_TEXTE else TEXTE,
+                            ),
+                        ) { Text((if (choisi) "☑ " else "☐ ") + libelle, fontSize = 14.sp) }
+                    }
+                }
+
+                val hsControles = statutVisuel == "HS" || statutTactile == "HS"
+                if (hsControles) {
+                    OutlinedTextField(
+                        value = detailsDefauts,
+                        onValueChange = { detailsDefauts = it },
+                        label = { Text("Détails des motifs (obligatoire pour « autre »)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = LocalTextStyle.current.copy(color = TEXTE, fontSize = 17.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = HS_TEXTE,
+                            unfocusedBorderColor = TEXTE_ATTENU,
+                            cursorColor = HS_TEXTE,
+                        ),
+                    )
+                } else if (statutVisuel == "OK" && statutTactile == "OK") {
+                    Text(
+                        "3 · FLOTTABILITÉ — saisis la lecture du peson ci-dessus.",
+                        color = ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    )
+                }
+                BoutonGeant(
+                    if (hsControles) "✗ ENREGISTRER LE HS (SANS REBUT AUTOMATIQUE)"
+                    else "VALIDER LES 3 CONTRÔLES",
+                    { valide(selection) },
+                    fond = if (hsControles) HS_FOND else OK_FOND,
+                    texteCouleur = if (hsControles) HS_TEXTE else OK_TEXTE,
+                )
                 }
 
                 val restants = gilets.filter { g -> resultats.none { it.idCanonique == g.cle } }
@@ -645,7 +737,9 @@ class MainActivity : ComponentActivity() {
                                         color = TEXTE, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        if (r.hsVisuel)
+                                        if (r.versionProtocole >= Protocole.EIF3)
+                                            "V ${r.statutVisuel} · T ${r.statutTactile} · F ${r.statutFlottabilite} · ${r.horodatage}"
+                                        else if (r.hsVisuel)
                                             "HS visuel${if (r.detailHs.isNotBlank()) " — ${r.detailHs}" else ""} · ${r.horodatage}"
                                         else
                                             "%.1f N (Δ %+.1f) · ${r.horodatage}".format(

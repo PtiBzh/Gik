@@ -24,11 +24,15 @@ Conforme au cahier des charges « Scope — Application Android native ».
 - **Ancien protocole** : le code `(Lest − Test) × 9,8` est conservé dans
   `Protocole` et dans la lecture des anciens résultats, mais son sélecteur est
   retiré de l'interface en v2.2. Les nouveaux tests sont toujours en mode poulie.
-- Bouton rouge **HS VISUEL** (décision 13/12/2026) : déchirure, clip cassé ou
-  norme illisible — **pas** un constat de coule/flotte (ça se lit au peson).
-  Un détail est obligatoire à la confirmation (chips + « autre détail ») :
-  il est écrit dans Constat sous la forme « HS — {détail} », avec « - » dans
-  Test, non conforme d'office.
+- **EIF3 depuis la v2.5** : trois contrôles distincts sont obligatoires.
+  1. visuel (tissu, coutures, fermetures/boucles, marquages, date limite) ;
+  2. tactile (état de la mousse et bon cloisonnement) ;
+  3. flottabilité au peson, seulement si les deux premiers sont OK.
+- Tout HS visuel ou tactile exige au moins un motif codé ; plusieurs motifs
+  sont possibles. La flottabilité vaut alors `NOT_TESTED`. Le verdict global
+  est OK seulement si les trois contrôles sont OK.
+- **HS ne rebute pas le gilet** : Stagadon le passe à `hs`. Le rebut (`scrapped`)
+  exige une confirmation humaine avec motif, tracée au journal.
 
 ## Réglages de mesure (v2.2)
 
@@ -62,8 +66,11 @@ Dans **☰ MENU → PARAMÈTRES DE MESURE** :
 - Stockage local (équivalent localStorage) : `filesDir/resultats.json`.
 - Un gilet re-testé remplace sa ligne précédente.
 - **EXPORTER RÉSULTATS CSV** : le format exact des campagnes + colonne
-  Horodatage, uniquement les gilets testés. Depuis la v2.2, chaque ligne a
-  bien **12 champs** : `Flotta N-1` en 11e position et `Horodatage` en 12e.
+  Horodatage, uniquement les gilets testés. Depuis la v2.5, chaque ligne a
+  **20 champs** : les 12 positions historiques sont inchangées, puis huit
+  colonnes EIF3 (`Visuel`, motifs, `Tactile`, motifs, `Flottabilité`, motifs,
+  détails, version). Les anciens résultats restent en protocole 1 avec des
+  contrôles `NOT_RECORDED`, jamais transformés en trois OK fictifs.
   Le N-1 des résultats enregistrés avant la v2.2 est retrouvé dans la feuille
   importée quand il y est encore présent.
 - **EXPORTER LA FEUILLE COMPLÈTE** (v1.1) : la feuille importée avec les
@@ -194,6 +201,16 @@ La v2.3.4 cassait la CI (Kotlin) : dans `champs()`, la var de classe `c`
 était capturée par la lambda `forEach` alors que Kotlin refuse le smart-cast
 d'une var capturée par une fermeture (`c.simpleName`). Corrigé en copiant la
 classe courante dans un `val` local avant la lambda.
+
+## v2.5 (31/12/2026) — trois contrôles EIF et motifs de rebut
+
+- versionCode 21. Saisie explicite visuel + tactile + flottabilité, listes de
+  motifs multiples et détail libre. Export CSV en-têtes + 20 colonnes, parsing
+  par en-têtes avec guillemets ; ancien CSV et ancien JSON toujours lisibles.
+- Contrat Stagadon `EIF3` : migration 0040, statuts par contrôle, table des
+  défauts, état `hs` puis confirmation humaine du rebut avec motif journalisé.
+  API `GET /api/v1/lifejacket-tests` enrichie et `POST /api/v1/lifejackets/{id}/retire`
+  (scope full), outil MCP `lifejacket_retire` protégé par `confirm="yes"`.
 
 ## v2.4 (18/12/2026) — gilets sans n° de série (Spinlock, Neilpryde, Ultim)
 

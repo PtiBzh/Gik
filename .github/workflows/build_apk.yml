@@ -3,10 +3,11 @@ name: Build APK
 on:
   push:
     branches: [main]
+  pull_request: {}       # tests + APK debug de validation avant fusion
   workflow_dispatch: {}   # déclenchable à la main depuis l'onglet Actions
 
 env:
-  ANDROID_HOME: /usr/local/lib/android/sdk   # SDK préinstallé du runner
+  ANDROID_HOME: /usr/local/lib/android/sdk   # SDK préinstallé sur le runner
 
 # Les runs en attente se remplacent : seul le dernier push est compilé.
 concurrency:
@@ -27,7 +28,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Installe Gradle 8.7 (le projet n'a pas de wrapper committé)
+      # Installe Gradle 8.7 (le projet n'a pas de wrapper commité)
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
@@ -38,10 +39,10 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
-      # APK RELEASE SIGNÉ — uniquement si les secrets du keystore sont définis.
+      # APK RELEASE SIGNÉ — jamais sur une PR, uniquement si les secrets du keystore sont définis.
       # Sinon (premier build avant création du keystore), on saute proprement.
-      - name: Build release APK (si keystore configuré)
-        if: ${{ env.KEYSTORE_B64 != '' }}
+      - name: Build release APK (hors PR, si keystore configuré)
+        if: ${{ github.event_name != 'pull_request' && env.KEYSTORE_B64 != '' }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -58,7 +59,7 @@ jobs:
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
-        if: ${{ hashFiles('app/build/outputs/apk/release/app-release.apk') != '' }}
+        if: ${{ github.event_name != 'pull_request' && hashFiles('app/build/outputs/apk/release/app-release.apk') != '' }}
         with:
           name: apk-release
           path: app/build/outputs/apk/release/app-release.apk

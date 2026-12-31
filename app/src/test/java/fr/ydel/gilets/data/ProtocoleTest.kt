@@ -39,4 +39,13 @@ class ProtocoleTest {
         assertEquals(6.4, net, 1e-9)
         assertEquals(45.08, Protocole.flottabiliteN(Protocole.MODE_ANCIEN, net, 110), 1e-9)
     }
+
+    @Test
+    fun verdictEif3_exigeTroisOK_etToutHSFaitHS() {
+        assertEquals("OK", Protocole.verdictEif3("OK", "OK", "OK"))
+        assertEquals("HS", Protocole.verdictEif3("HS", "OK", "NOT_TESTED"))
+        assertEquals("HS", Protocole.verdictEif3("OK", "HS", "NOT_TESTED"))
+        assertEquals("HS", Protocole.verdictEif3("OK", "OK", "HS"))
+        assertEquals(null, Protocole.verdictEif3("OK", "NOT_RECORDED", "OK"))
+    }
 }
