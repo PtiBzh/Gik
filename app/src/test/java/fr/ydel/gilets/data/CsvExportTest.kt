@@ -37,10 +37,10 @@ class CsvExportTest {
         csv.lines().filter { it.isNotEmpty() }.map { it.split(';') }
 
     @Test
-    fun exportResultats_a12ColonnesEtNormaliseTestEn100g() {
+    fun exportResultats_a20ColonnesEtNormaliseTestEn100g() {
         val rows = lignes(CsvExport.exportCsv(listOf(resultat())))
-        assertEquals(12, rows[0].size)
-        assertEquals(12, rows[1].size)
+        assertEquals(20, rows[0].size)
+        assertEquals(20, rows[1].size)
         assertEquals("71", rows[1][3])
         assertEquals("69.6", rows[1][6])
         assertEquals("19.6", rows[1][7])
@@ -59,8 +59,8 @@ class CsvExportTest {
     @Test
     fun exportFeuilleComplete_placeN1EtHorodatageAuxBonnesPositions() {
         val rows = lignes(CsvExport.exportFeuilleComplete(listOf(gilet()), listOf(resultat())))
-        assertEquals(12, rows[0].size)
-        assertEquals(12, rows[1].size)
+        assertEquals(20, rows[0].size)
+        assertEquals(20, rows[1].size)
         assertEquals("71", rows[1][3])
         assertEquals("50", rows[1][5])
         assertEquals("79.38", rows[1][10])
@@ -68,16 +68,16 @@ class CsvExportTest {
     }
 
     @Test
-    fun exportFeuilleComplete_garde12ColonnesPourUnGiletNonTeste() {
+    fun exportFeuilleComplete_garde20ColonnesPourUnGiletNonTeste() {
         val rows = lignes(CsvExport.exportFeuilleComplete(listOf(gilet()), emptyList()))
-        assertEquals(12, rows[1].size)
+        assertEquals(20, rows[1].size)
         assertEquals("", rows[1][3])
         assertEquals("79.38", rows[1][10])
         assertEquals("", rows[1][11])
     }
 
     @Test
-    fun cinqMesuresDu18Decembre_toutesExporteesSur12Colonnes() {
+    fun cinqMesuresDu18Decembre_toutesExporteesSur20Colonnes() {
         val mesures = listOf(
             resultat().copy(idCanonique = "198512", lecture = 7.1, flottaEvalueeN = 69.58, deltaN = 19.58),
             resultat().copy(idCanonique = "281402", lecture = 4.8, flottaEvalueeN = 47.04, deltaN = 7.04, annee = "2025"),
@@ -87,7 +87,7 @@ class CsvExportTest {
         )
         val rows = lignes(CsvExport.exportCsv(mesures))
         assertEquals(6, rows.size)
-        rows.forEach { assertEquals(12, it.size) }
+        rows.forEach { assertEquals(20, it.size) }
         assertEquals(listOf("71", "48", "43", "42", "42"), rows.drop(1).map { it[3] })
         rows.drop(1).forEach { assertEquals(horodatage, it[11]) }
     }
@@ -104,5 +104,58 @@ class CsvExportTest {
         } finally {
             Locale.setDefault(ancienne)
         }
+    }
+
+    @Test
+    fun eif3_preserveLesTroisControlesEtLesMotifs() {
+        val hs = resultat().copy(
+            lecture = null, hsVisuel = true, flottaEvalueeN = null, deltaN = null,
+            verdict = "HS", statutVisuel = "HS", statutTactile = "OK",
+            statutFlottabilite = "NOT_TESTED",
+            defautsVisuels = listOf("tissu_dechire", "couture_usee"),
+            detailsDefauts = "Déchirure; coutures à revoir", versionProtocole = Protocole.EIF3,
+        )
+        val csv = CsvExport.exportCsv(listOf(hs))
+        val rows = Csv.parseCsv(csv)
+        assertEquals(20, rows[0].size)
+        assertEquals("HS", rows[1][12])
+        assertEquals("tissu_dechire,couture_usee", rows[1][13])
+        assertEquals("OK", rows[1][14])
+        assertEquals("NOT_TESTED", rows[1][16])
+        assertEquals("Déchirure; coutures à revoir", rows[1][18])
+        assertEquals("EIF3", rows[1][19])
+        val relu = Csv.parseResultats(csv).single()
+        assertEquals(Protocole.EIF3, relu.versionProtocole)
+        assertEquals(listOf("tissu_dechire", "couture_usee"), relu.defautsVisuels)
+        assertEquals("Déchirure; coutures à revoir", relu.detailsDefauts)
+    }
+
+    @Test
+    fun eif3_incomplet_sansHS_nEstPasReinterpreteCommeOK() {
+        val incomplet = resultat().copy(
+            statutVisuel = "OK", statutTactile = "OK",
+            statutFlottabilite = "NOT_TESTED", versionProtocole = Protocole.EIF3,
+        )
+        val relu = Csv.parseResultats(CsvExport.exportCsv(listOf(incomplet)))
+        assertEquals(0, relu.size)
+    }
+
+    @Test
+    fun eif3_HS_sansMotif_estIgnore() {
+        val sansMotif = resultat().copy(
+            verdict = "HS", statutVisuel = "HS", statutTactile = "OK",
+            statutFlottabilite = "NOT_TESTED", versionProtocole = Protocole.EIF3,
+        )
+        val relu = Csv.parseResultats(CsvExport.exportCsv(listOf(sansMotif)))
+        assertEquals(0, relu.size)
+    }
+
+    @Test
+    fun ancienOK_neDevientPasTroisControlesConformes() {
+        val relu = Csv.parseResultats(CsvExport.exportCsv(listOf(resultat()))).single()
+        assertEquals(1, relu.versionProtocole)
+        assertEquals("NOT_RECORDED", relu.statutVisuel)
+        assertEquals("NOT_RECORDED", relu.statutTactile)
+        assertEquals("NOT_RECORDED", relu.statutFlottabilite)
     }
 }

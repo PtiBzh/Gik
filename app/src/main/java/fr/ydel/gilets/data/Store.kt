@@ -48,8 +48,24 @@ class Store(context: Context) {
                 horodatage = o.getString("horodatage"),
                 flottaPrecedenteN = if (o.has("flottaPrecedenteN") && !o.isNull("flottaPrecedenteN"))
                     o.getDouble("flottaPrecedenteN") else null,
+                statutVisuel = o.optString("statutVisuel", if (o.optBoolean("hsVisuel")) "HS" else "NOT_RECORDED"),
+                statutTactile = o.optString("statutTactile", "NOT_RECORDED"),
+                statutFlottabilite = o.optString(
+                    "statutFlottabilite",
+                    if (!o.optBoolean("hsVisuel") && o.getString("verdict") == "HS") "HS" else "NOT_RECORDED",
+                ),
+                defautsVisuels = lireCodes(o, "defautsVisuels"),
+                defautsTactiles = lireCodes(o, "defautsTactiles"),
+                defautsFlottabilite = lireCodes(o, "defautsFlottabilite"),
+                detailsDefauts = o.optString("detailsDefauts", o.optString("detailHs")),
+                versionProtocole = o.optInt("versionProtocole", 1),
             )
         }.toMutableList()
+    }
+
+    private fun lireCodes(o: JSONObject, cle: String): List<String> {
+        val arr = o.optJSONArray(cle) ?: return emptyList()
+        return List(arr.length()) { i -> arr.getString(i) }
     }
 
     fun enregistrerResultats(resultats: List<Resultat>) {
@@ -70,6 +86,14 @@ class Store(context: Context) {
                 put("verdict", r.verdict)
                 put("horodatage", r.horodatage)
                 put("flottaPrecedenteN", r.flottaPrecedenteN ?: JSONObject.NULL)
+                put("statutVisuel", r.statutVisuel)
+                put("statutTactile", r.statutTactile)
+                put("statutFlottabilite", r.statutFlottabilite)
+                put("defautsVisuels", JSONArray(r.defautsVisuels))
+                put("defautsTactiles", JSONArray(r.defautsTactiles))
+                put("defautsFlottabilite", JSONArray(r.defautsFlottabilite))
+                put("detailsDefauts", r.detailsDefauts)
+                put("versionProtocole", r.versionProtocole)
             })
         }
         fichierResultats.writeText(arr.toString())
