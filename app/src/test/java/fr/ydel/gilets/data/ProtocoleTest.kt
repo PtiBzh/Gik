@@ -44,6 +44,7 @@ class ProtocoleTest {
     fun verdictEif3_exigeTroisOK_etToutHSFaitHS() {
         assertEquals("OK", Protocole.verdictEif3("OK", "OK", "OK"))
         assertEquals("HS", Protocole.verdictEif3("HS", "OK", "NOT_TESTED"))
+        assertEquals("HS", Protocole.verdictEif3("OK", "HS", "NOT_TESTED"))
         assertEquals("HS", Protocole.verdictEif3("OK", "OK", "HS"))
         assertEquals(null, Protocole.verdictEif3("OK", "NOT_RECORDED", "OK"))
     }
